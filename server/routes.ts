@@ -49,6 +49,8 @@ import { registerDealPlanRoutes, seedDealPlans } from "./dealPlanRoutes";
 import { registerBusinessSearchRoutes } from "./businessSearch/routes";
 import { registerIndustryRoutes } from "./industryRoutes";
 import { registerResearchRoutes } from "./researchRoutes";
+import { registerOutreachRoutes } from "./outreach/routes";
+import { trackForContact, trackLabel as outreachTrackLabel } from "@shared/outreach";
 import { dashboardMetrics } from "@shared/dashboardMetrics";
 import { activityText, contactDisplayName } from "@shared/activityText";
 import { db as metricsDb } from "./db";
@@ -189,6 +191,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerBusinessSearchRoutes(app, isAuthenticated, isAdmin);
   registerIndustryRoutes(app, isAuthenticated, isAdmin);
   registerResearchRoutes(app, isAuthenticated);
+  registerOutreachRoutes(app, isAdmin);
 
   // Helper function to get user ID or null for admin (admin sees all data)
   const getUserIdForQuery = (user: any): string | null => {
@@ -1396,13 +1399,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (dealData.stage === "qualified_lead" && deal.contactId) {
         const contact = await storage.getContact(deal.contactId, userId);
         if (contact) {
-          const bType = contact.businessType || "salon";
-          let sequenceTrack: string;
-          if (contact.usesSoftware === "Yes") {
-            sequenceTrack = `${bType}_uses_competitor`;
-          } else {
-            sequenceTrack = `${bType}_no_software`;
-          }
+          const sequenceTrack = trackForContact(contact); // TownGrid: Get Seen or Ordering (Step 6a)
           await storage.updateContact(deal.contactId, { sequenceTrack }, userId);
         }
       }
@@ -1433,9 +1430,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (dealData.stage === "qualified_lead" && deal.contactId) {
         const contact = await storage.getContact(deal.contactId, userId);
         if (contact) {
-          const bType2 = contact.businessType || "salon";
-          const softwareStatus2 = contact.usesSoftware === "Yes" ? "uses_competitor" : "no_software";
-          const sequenceTrack = `${bType2}_${softwareStatus2}`;
+          const sequenceTrack = trackForContact(contact); // TownGrid: Get Seen or Ordering (Step 6a)
           await storage.updateContact(deal.contactId, { sequenceTrack }, userId);
         }
       }
@@ -2308,16 +2303,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Contact not found" });
       }
 
-      const bTypeSeq = contact.businessType || "salon";
-      const softwareStatusSeq = contact.usesSoftware === "Yes" ? "uses_competitor" : "no_software";
-      const sequenceTrack = `${bTypeSeq}_${softwareStatusSeq}`;
+      const sequenceTrack = trackForContact(contact); // TownGrid: Get Seen or Ordering (Step 6a)
 
       const ownerId = contact.userId;
       const ownerSequences = await storage.getEmailSequencesByTrack(ownerId, sequenceTrack);
       const sequence1 = ownerSequences.find(s => s.sequenceNumber === 1);
       if (!sequence1) {
-        const trackLabel = sequenceTrack.replace("salon_", "Salon - ").replace("mobile_", "Mobile - ").replace("_", " ").replace("no software", "No Software").replace("uses competitor", "Uses Competitor");
-        return res.status(400).json({ message: `No Sequence 1 template found for the "${trackLabel}" track. Please create one first in Email Sequences.` });
+        return res.status(400).json({ message: `No email 1 found for the ${outreachTrackLabel(sequenceTrack)} track. Set it up in Outreach first.` });
       }
 
       const existingLogs = await storage.getEmailSequenceLogs(userIdForQuery, contactId);

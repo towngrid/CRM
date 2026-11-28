@@ -2,6 +2,7 @@ import type { EmailSequence, SalonEnrichmentRow, User } from "@shared/schema";
 import { replaceTemplateVariables } from "./sendgrid";
 import { htmlToFormText } from "./formOutreachPolicy";
 import { isStrongApprovedOwnerCandidate, type OwnerNameResult } from "@shared/salonOwnerName";
+import { ownerNameResearch } from "@shared/research";
 
 export function renderContactFormDraft(row: SalonEnrichmentRow, owner: OwnerNameResult, sequence: EmailSequence, sender: User) {
   if (!owner.lookedUpAt || Number.isNaN(Date.parse(owner.lookedUpAt)) || owner.status === "not_searched") {
@@ -14,6 +15,7 @@ export function renderContactFormDraft(row: SalonEnrichmentRow, owner: OwnerName
     firstName: personalized ? candidate!.firstName : null,
     lastName: personalized ? candidate!.lastName : null,
     useBusinessNameForEmail: personalized ? "No" : "Yes",
+    research: personalized ? ownerNameResearch(null, candidate!) : null,
   } as Parameters<typeof replaceTemplateVariables>[1];
   const greeting = replaceTemplateVariables("[Contact_Greeting]", contact, sender);
   const renderedBody = htmlToFormText(replaceTemplateVariables(sequence.body, contact, sender));

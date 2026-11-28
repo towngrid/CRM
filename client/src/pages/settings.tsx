@@ -14,6 +14,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { PlansEditor } from "@/components/settings/plans-editor";
 import { ScorePointsEditor } from "@/components/settings/score-points-editor";
 import { IndustriesEditor } from "@/components/settings/industries-editor";
+import { OutreachSettings } from "@/components/settings/outreach-settings";
 
 const profileSchema = z.object({
   firstName: z.string().optional(),
@@ -226,6 +227,7 @@ export default function Settings() {
 
         {authUser?.role === "admin" && <PlansEditor />}
         {authUser?.role === "admin" && <IndustriesEditor />}
+        {authUser?.role === "admin" && <OutreachSettings />}
         {authUser?.role === "admin" && <ScorePointsEditor />}
       </div>
     </div>

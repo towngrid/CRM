@@ -36,6 +36,13 @@
       "when": 1795756647502,
       "tag": "0004_industry_and_research",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795897914519,
+      "tag": "0005_outreach_safety",
+      "breakpoints": true
     }
   ]
 }

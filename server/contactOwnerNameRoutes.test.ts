@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { ownerNameResearch } from "@shared/research";
 import test from "node:test";
 import express from "express";
 import type { AddressInfo } from "node:net";
@@ -69,8 +70,10 @@ async function fixture(run: (f: any) => Promise<void>) {
           return { error: { status: 409, message: "The linked contact already has a manual name." } };
         }
         applications++;
+        // Mirrors storage.applySalonOwnerName: an applied approved name is Supported in Research (Step 6a).
         contact = { ...contact, firstName: approved.firstName, lastName: approved.lastName,
-          useBusinessNameForEmail: input.usePersonalName ? "No" : "Yes" };
+          useBusinessNameForEmail: input.usePersonalName ? "No" : "Yes",
+          research: input.usePersonalName ? ownerNameResearch((contact as any).research, approved) : (contact as any).research } as any;
         return { row, contact };
       },
       getEmailSequence: async (id, scope) => id === sequence.id && (!scope || scope === sequence.userId) ? sequence : undefined,

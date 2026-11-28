@@ -70,6 +70,7 @@ test("approved contact name is independent of the business-name salutation prefe
     lastName: "Jimenez",
     useBusinessNameForEmail: "Yes",
     candidate: ownerName.candidates[0],
+    research: null, // business-name greeting chosen: the name is not used in cold emails
   });
 });
 

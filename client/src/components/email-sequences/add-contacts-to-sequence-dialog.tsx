@@ -302,7 +302,7 @@ export default function AddContactsToSequenceDialog({
             {isCustomTrack
               ? "Write a custom email, then pick contacts. The same email will be sent to all selected contacts."
               : isDirectoryTrack
-                ? "Pick the contacts for this directory audience. Their existing salon/mobile or software classification will not be changed."
+                ? "Pick the contacts for this directory audience."
                 : "Create or select a group, then pick contacts to schedule for this sequence."}
           </DialogDescription>
         </DialogHeader>

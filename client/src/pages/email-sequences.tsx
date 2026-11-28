@@ -13,11 +13,9 @@ import EmailSequenceForm from "@/components/email-sequences/email-sequence-form"
 import AddContactsToSequenceDialog from "@/components/email-sequences/add-contacts-to-sequence-dialog";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { OUTREACH_TRACKS, PLACEHOLDER, trackLabel, type OutreachTrack } from "@shared/outreach";
 
-type BusinessType = "salon" | "mobile";
-type SubTrack = "no_software" | "uses_competitor" | "custom";
-type SequenceTrack = `${BusinessType}_${SubTrack}`;
-type AnySequenceTrack = SequenceTrack;
+type AnySequenceTrack = OutreachTrack;
 
 export default function EmailSequences() {
   const [reconciliationId,setReconciliationId]=useState("");
@@ -38,8 +36,7 @@ export default function EmailSequences() {
     onSuccess:()=>{setReconciliationId("");setProviderConfirmed(false);queryClient.invalidateQueries({queryKey:["/api/email-sequence-logs"]});},
     onError:error=>setProviderError(error.message),
   });
-  const [activeBiz, setActiveBiz] = useState<BusinessType>("salon");
-  const [activeSub, setActiveSub] = useState<SubTrack>("no_software");
+  const [activeTrack, setActiveTrack] = useState<OutreachTrack>("get_seen");
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [selectedSequence, setSelectedSequence] = useState<EmailSequence | undefined>();
   const [isAddContactsOpen, setIsAddContactsOpen] = useState(false);
@@ -48,23 +45,14 @@ export default function EmailSequences() {
   const [isQueueViewerOpen, setIsQueueViewerOpen] = useState(false);
   const { toast } = useToast();
 
-  const { data: salonNoSoftware,         isLoading: loadingSNS  } = useQuery<EmailSequence[]>({ queryKey: ["/api/email-sequences?track=salon_no_software"] });
-  const { data: salonCompetitor,         isLoading: loadingSC   } = useQuery<EmailSequence[]>({ queryKey: ["/api/email-sequences?track=salon_uses_competitor"] });
-  const { data: salonCustom,             isLoading: loadingSCu  } = useQuery<EmailSequence[]>({ queryKey: ["/api/email-sequences?track=salon_custom"] });
-  const { data: mobileNoSoftware,        isLoading: loadingMNS  } = useQuery<EmailSequence[]>({ queryKey: ["/api/email-sequences?track=mobile_no_software"] });
-  const { data: mobileCompetitor,        isLoading: loadingMC   } = useQuery<EmailSequence[]>({ queryKey: ["/api/email-sequences?track=mobile_uses_competitor"] });
-  const { data: mobileCustom,            isLoading: loadingMCu  } = useQuery<EmailSequence[]>({ queryKey: ["/api/email-sequences?track=mobile_custom"] });
+  // TownGrid tracks (Step 6a): Get Seen and Ordering, matching each contact's List.
+  const { data: getSeen, isLoading: loadingGS } = useQuery<EmailSequence[]>({ queryKey: ["/api/email-sequences?track=get_seen"] });
+  const { data: ordering, isLoading: loadingOr } = useQuery<EmailSequence[]>({ queryKey: ["/api/email-sequences?track=ordering"] });
 
-  const trackData: Record<SequenceTrack, { data: EmailSequence[] | undefined; loading: boolean }> = {
-    salon_no_software:            { data: salonNoSoftware,   loading: loadingSNS  },
-    salon_uses_competitor:        { data: salonCompetitor,   loading: loadingSC   },
-    salon_custom:                 { data: salonCustom,       loading: loadingSCu  },
-    mobile_no_software:           { data: mobileNoSoftware,  loading: loadingMNS  },
-    mobile_uses_competitor:       { data: mobileCompetitor,  loading: loadingMC   },
-    mobile_custom:                { data: mobileCustom,      loading: loadingMCu  },
+  const trackData: Record<OutreachTrack, { data: EmailSequence[] | undefined; loading: boolean }> = {
+    get_seen: { data: getSeen, loading: loadingGS },
+    ordering: { data: ordering, loading: loadingOr },
   };
-
-  const activeTrack: SequenceTrack = `${activeBiz}_${activeSub}`;
 
   const { data: logs, isLoading: isLogsLoading, isError: isLogsError } = useQuery<(EmailSequenceLog & { recipientAddress?: string | null; recipientEvidence?: string })[]>({
     queryKey: ["/api/email-sequence-logs"],
@@ -291,53 +279,21 @@ export default function EmailSequences() {
       <main className="flex-1 min-h-0 overflow-auto p-6 bg-muted/30" data-testid="email-sequences-content">
         <div className="max-w-6xl mx-auto">
           <p className="mb-4 text-sm text-muted-foreground">Outreach controls which messages and follow-ups are scheduled. Leads are researched and approved separately; Contacts store the business record, and Pipeline tracks the sales opportunity. Review recipient history and confirm enrollment before scheduling.</p>
-          {/* Outer: Business Type */}
-          <Tabs value={activeBiz} onValueChange={(v) => setActiveBiz(v as BusinessType)} className="space-y-4">
-            <TabsList className="grid w-full grid-cols-2 max-w-xs" data-testid="tabs-business-type">
-              <TabsTrigger value="salon" data-testid="tab-salon">Salon</TabsTrigger>
-              <TabsTrigger value="mobile" data-testid="tab-mobile">Mobile</TabsTrigger>
+          <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+            Emails marked <b>{PLACEHOLDER}</b> are placeholders: Seann writes the real wording. An email with a placeholder can never be sent.
+            Sending also stays off until the written SEAP approval (and Gmail is connected in Step 6b).
+          </div>
+          <Tabs value={activeTrack} onValueChange={(v) => setActiveTrack(v as OutreachTrack)} className="space-y-4">
+            <TabsList className="grid w-full max-w-xs grid-cols-2" data-testid="tabs-outreach-track">
+              {OUTREACH_TRACKS.map(t => <TabsTrigger key={t.value} value={t.value} data-testid={`tab-${t.value}`}>{t.label}</TabsTrigger>)}
             </TabsList>
-
-            {(["salon", "mobile"] as BusinessType[]).map((biz) => (
-              <TabsContent key={biz} value={biz} className="space-y-4">
-                {/* Inner: Software track */}
-                <Tabs value={activeSub} onValueChange={(v) => setActiveSub(v as SubTrack)} className="space-y-4">
-                  <TabsList className="grid w-full grid-cols-3 max-w-2xl" data-testid={`tabs-sub-${biz}`}>
-                    <TabsTrigger value="no_software" data-testid={`tab-${biz}-no-software`}>No Software</TabsTrigger>
-                    <TabsTrigger value="uses_competitor" data-testid={`tab-${biz}-uses-competitor`}>Uses Competitor - Any</TabsTrigger>
-                                                            <TabsTrigger value="custom" data-testid={`tab-${biz}-general`}>General</TabsTrigger>
-                  </TabsList>
-
-                  <TabsContent value="no_software" className="space-y-4">
-                    <div className="p-4 bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 rounded-lg">
-                      <h3 className="font-semibold text-blue-900 dark:text-blue-100 mb-1">{biz === "salon" ? "Salon" : "Mobile"} — No Software Track</h3>
-                      <p className="text-sm text-blue-800 dark:text-blue-200">
-                        Sent to {biz} contacts who don't currently use any booking software. Focus on pain points and benefits of adopting software.
-                      </p>
-                    </div>
-                    {renderSequenceTable(trackData[`${biz}_no_software`].data, trackData[`${biz}_no_software`].loading, `${biz}_no_software`)}
-                  </TabsContent>
-
-                  <TabsContent value="uses_competitor" className="space-y-4">
-                    <div className="p-4 bg-orange-50 dark:bg-orange-950 border border-orange-200 dark:border-orange-800 rounded-lg">
-                      <h3 className="font-semibold text-orange-900 dark:text-orange-100 mb-1">{biz === "salon" ? "Salon" : "Mobile"} — Uses Competitor (Any) Track</h3>
-                      <p className="text-sm text-orange-800 dark:text-orange-200">
-                        Sent to {biz} contacts using any competitor software (Vagaro, 123Pets, Pawfinity, etc.). Focus on switching benefits and competitive advantages.
-                      </p>
-                    </div>
-                    {renderSequenceTable(trackData[`${biz}_uses_competitor`].data, trackData[`${biz}_uses_competitor`].loading, `${biz}_uses_competitor`)}
-                  </TabsContent>
-
-                  <TabsContent value="custom" className="space-y-4">
-                    <div className="p-4 bg-purple-50 dark:bg-purple-950 border border-purple-200 dark:border-purple-800 rounded-lg">
-                      <h3 className="font-semibold text-purple-900 dark:text-purple-100 mb-1">{biz === "salon" ? "Salon" : "Mobile"} — General Track</h3>
-                      <p className="text-sm text-purple-800 dark:text-purple-200">
-                        Accepts any {biz} contact regardless of software status. Write a unique email per contact for personalized one-on-one outreach.
-                      </p>
-                    </div>
-                    {renderSequenceTable(trackData[`${biz}_custom`].data, trackData[`${biz}_custom`].loading, `${biz}_custom`)}
-                  </TabsContent>
-                </Tabs>
+            {OUTREACH_TRACKS.map(t => (
+              <TabsContent key={t.value} value={t.value} className="space-y-4">
+                <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-950">
+                  <h3 className="mb-1 font-semibold text-blue-900 dark:text-blue-100">{t.label} track</h3>
+                  <p className="text-sm text-blue-800 dark:text-blue-200">Sent to contacts on the {t.label} list. {t.meaning}</p>
+                </div>
+                {renderSequenceTable(trackData[t.value].data, trackData[t.value].loading, t.value)}
               </TabsContent>
             ))}
           </Tabs>
@@ -348,8 +304,9 @@ export default function EmailSequences() {
               <li>• Choose a recipient and audience track explicitly</li>
               <li>• Sequence 1 sends on your chosen date and time (Eastern Time)</li>
               <li>• Sequences 2-5 send automatically after specified days if no reply received</li>
-              <li>• Use [Contact_Greeting] for an automatic personal or business-team greeting. Other placeholders: [Contact_First_Name], [Sales_Person], [Business_Name], and [City]</li>
-              <li>• Requires Reserved VM deployment for 24/7 automation</li>
+              <li>• [Contact_Greeting] becomes "Hi Rekha," only when the owner's first name is Supported in the Research tab, otherwise "Hi The Metropolitan team,". Other placeholders: [Business_Name], [City], [Sales_Person]</li>
+              <li>• Every email automatically gets TownGrid's mailing address, an unsubscribe link and "or reply STOP" (set the address in Settings → Outreach)</li>
+              <li>• Ramp-up: about 5 a day in week 1, 10 in week 2, 20 in week 3, then never more than 30</li>
             </ul>
           </div>
         </div>
@@ -364,12 +321,7 @@ export default function EmailSequences() {
                 : `Configure Sequence ${selectedSequence?.sequenceNumber || 1}`}
               {selectedSequence?.sequenceTrack && (
                 <span className="ml-2 text-sm font-normal text-muted-foreground">
-                  ({selectedSequence.sequenceTrack
-                    .replace("salon_", "Salon — ")
-                    .replace("mobile_", "Mobile — ")
-                    .replace("uses_competitor", "Uses Competitor - Any")
-                    .replace("no_software", "No Software")
-                    .replace("custom", "General")} Track)
+                  ({trackLabel(selectedSequence.sequenceTrack)} track)
                 </span>
               )}
             </DialogTitle>
@@ -399,12 +351,7 @@ export default function EmailSequences() {
               Queue — Sequence {queueViewerSequence?.sequenceNumber}
               {queueViewerSequence?.sequenceTrack && (
                 <Badge variant="outline" className="text-xs">
-                  {queueViewerSequence.sequenceTrack
-                    .replace("salon_", "Salon — ")
-                    .replace("mobile_", "Mobile — ")
-                    .replace("uses_competitor", "Uses Competitor - Any")
-                    .replace("no_software", "No Software")
-                    .replace("custom", "General")}
+                  {trackLabel(queueViewerSequence.sequenceTrack)}
                 </Badge>
               )}
             </DialogTitle>

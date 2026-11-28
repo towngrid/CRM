@@ -1,5 +1,6 @@
-import type { Contact, User, EmailSequence } from "@shared/schema";
-import { APP_NAME, getAppUrl, isOutreachSendingEnabled, OUTREACH_OFF_MESSAGE } from "./appConfig";
+import type { Contact, User } from "@shared/schema";
+import { APP_NAME, getAppUrl } from "./appConfig";
+import { outreachGreetingName } from "@shared/outreach";
 
 // Brevo (formerly Sendinblue) email service
 const BREVO_API_KEY = process.env.BREVO_API_KEY;
@@ -51,15 +52,10 @@ export function replaceTemplateVariables(
   const city = contact.city || '';
   const salespersonEmail = salesperson.workEmail || salesperson.email || '';
 
-  const contactFirstName =
-    (contact.useBusinessNameForEmail === "Yes" || !contact.firstName)
-      ? (contact.company || businessName)
-      : contact.firstName;
-  const personalName = contact.firstName?.trim();
-  const companyName = contact.company?.trim();
-  const greetingName = personalName && contact.useBusinessNameForEmail !== "Yes"
-    ? personalName
-    : companyName ? `${companyName} team` : "there";
+  // TownGrid rule (PRE-VISIT-RESEARCH.md): the owner's first name only when it is "Supported"
+  // in the contact's research; otherwise "Hi [Business Name] team".
+  const greetingName = outreachGreetingName(contact);
+  const contactFirstName = greetingName.endsWith(" team") || greetingName === "there" ? businessName : greetingName;
   const greeting = `Hi ${greetingName},`;
 
   // Existing saved templates already begin with Hi [Contact_First_Name].
@@ -75,8 +71,6 @@ export function replaceTemplateVariables(
     /^(\s*)\[Contact_First_Name\](?=\s*,)/,
     (_match, whitespace: string) => `${whitespace}${greetingName === "there" ? "Hello" : greetingName}`,
   );
-
-  console.log(`[replaceTemplateVariables] contact: ${contact.firstName} ${contact.lastName}, company: "${contact.company}", businessName: "${businessName}", city: "${city}", useBusinessName: ${contact.useBusinessNameForEmail}`);
 
   return personalizedContent
     .replace(/\[Contact_Greeting\]/g, () => greeting)
@@ -155,47 +149,9 @@ export async function sendEmail({
   }
 }
 
-/**
- * Send sequence email to a contact
- */
-export async function sendSequenceEmail({
-  contact,
-  salesperson,
-  sequence,
-  customSubject,
-  customBody,
-}: {
-  contact: Contact;
-  salesperson: User;
-  sequence: EmailSequence;
-  customSubject?: string | null;
-  customBody?: string | null;
-}): Promise<{ success: boolean; messageId?: string; error?: string }> {
-  // Hard stop: cold outreach never sends while the switch is off.
-  if (!isOutreachSendingEnabled()) {
-    console.warn(`[Outreach] Blocked sequence email to contact ${contact.id}: sending is off.`);
-    return { success: false, error: OUTREACH_OFF_MESSAGE };
-  }
-  if (!contact.email) {
-    return { success: false, error: "Contact has no email address" };
-  }
-
-  // Use per-contact custom email if provided (custom track), otherwise use sequence template
-  const rawSubject = customSubject || sequence.subject;
-  const rawBody = customBody || sequence.body;
-  const subject = replaceTemplateVariables(rawSubject, contact, salesperson);
-  const body = replaceTemplateVariables(rawBody, contact, salesperson);
-
-  // Reply-To: salesperson's inbound parse address (so replies route to their inbox)
-  const replyToEmail = salesperson.replyToEmail || salesperson.workEmail || salesperson.email || undefined;
-
-  return await sendEmail({
-    to: contact.email,
-    subject,
-    body,
-    replyTo: replyToEmail,
-  });
-}
+// Cold outreach is never sent through Brevo (LEAD-FINDER-SPEC Step 6): the old Brevo sequence
+// sender was removed in Step 6a. Outreach goes through Gmail (server/outreach/mailer.ts).
+// Brevo here is only for sign-in codes and alerts to TownGrid's own people.
 
 /**
  * Send a notification email to a salesperson when a lead replies

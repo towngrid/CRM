@@ -814,3 +814,26 @@ export const industries = pgTable("industries", {
   sortOrder: integer("sort_order").notNull().default(0),
   active: text("active").notNull().default("true"),
 });
+
+// Step 6a: addresses that must never be emailed again, from any domain (unsubscribed, replied
+// STOP, bounced, or added by Seann). Checked before every outreach email.
+export const emailSuppressions = pgTable("email_suppressions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  email: text("email").notNull().unique(), // lower-case
+  reason: text("reason").notNull(), // unsubscribed, replied_stop, bounced, added_by_hand
+  contactId: varchar("contact_id"),
+  note: text("note"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// Step 6a: outreach settings (one row, key "global"): the ramp-up start, the pause switch,
+// TownGrid's mailing address for the footer, and the hard daily cap.
+export const outreachSettings = pgTable("outreach_settings", {
+  key: text("key").primaryKey(),
+  rampStartDate: text("ramp_start_date"), // YYYY-MM-DD, the first real sending day
+  paused: boolean("paused").notNull().default(false),
+  pausedReason: text("paused_reason"),
+  mailingAddress: text("mailing_address"),
+  dailyCapMax: integer("daily_cap_max").notNull().default(30),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});

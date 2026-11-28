@@ -78,9 +78,14 @@ test("unknown names and explicit legacy business-name preferences retain the act
   assert.equal(replaceTemplateVariables("[Contact_First_Name]", {
     ...companyContact, firstName: "Manual", lastName: "Name", useBusinessNameForEmail: "Yes",
   }, salesperson), "Example Salon");
+  // TownGrid rule (Step 6a): a name typed by hand isn't used until it is "Supported" in Research.
   assert.equal(replaceTemplateVariables("[Contact_First_Name]", {
     ...companyContact, firstName: "Manual", lastName: "Name", useBusinessNameForEmail: "No",
-  }, salesperson), "Manual");
+  }, salesperson), "Example Salon");
+  assert.equal(replaceTemplateVariables("[Contact_First_Name]", {
+    ...companyContact, firstName: "Manual", useBusinessNameForEmail: "No",
+    research: { ownerFirstName: "Manual", ownerStatus: "Supported" },
+  } as any, salesperson), "Manual");
 });
 
 test("reusable legacy owner HTML helper preserves the existing Contacts text extraction", () => {

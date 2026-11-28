@@ -21,6 +21,7 @@ import type { Deal, Contact, User, EmailSequenceLog, EmailSequence, InboxMessage
 import { getCommissionAmounts } from "@shared/utils";
 import { useDealPlans } from "@/hooks/useDealPlans";
 import { useIndustries } from "@/hooks/useIndustries";
+import { trackLabel } from "@shared/outreach";
 import { IndustryFilterSelect, matchesIndustry } from "@/components/industry-filter";
 import { matchesPipelineEmailFilters, pipelineSequenceLabels } from "@shared/pipelineEmailSummary";
 import type { PipelineEmailSummaries } from "@shared/pipelineEmailSummary";
@@ -332,19 +333,7 @@ export default function Deals() {
     }
   };
 
-  const getTrackLabel = (track: string) => {
-    const labels: Record<string, string> = {
-      directory_general: "Directory — General",
-      directory_has_software: "Directory — Has Software",
-      directory_no_software: "Directory — No Software",
-      salon_no_software: "Salon — No Software",
-      salon_uses_competitor: "Salon — Uses Competitor",
-      mobile_no_software: "Mobile — No Software",
-      mobile_uses_competitor: "Mobile — Uses Competitor",
-      no_software: "No Software", uses_competitor: "Uses Competitor",
-    };
-    return labels[track] || track.replace(/_/g, " ");
-  };
+  const getTrackLabel = (track: string) => trackLabel(track);
 
   const emailHistoryContact = emailHistoryContactId
     ? contacts?.find(c => c.id === emailHistoryContactId)

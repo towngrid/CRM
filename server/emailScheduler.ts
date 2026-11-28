@@ -1,5 +1,5 @@
 import { storage } from "./storage";
-import { sendSequenceEmail } from "./sendgrid";
+import { checkBeforeSending, composeOutreachEmail, sendThroughGmail } from "./outreach/mailer";
 import { claimRecipientSend, recordRecipientOutcome, retainedRecipientEvidence } from "./recipientOutreach";
 import type { Contact, EmailSequence, EmailSequenceLog } from "@shared/schema";
 
@@ -316,18 +316,27 @@ export async function processEmailSequences(): Promise<{
           await storage.updateEmailSequenceLog(log.id, { status: "needs_review", errorMessage: "Sequence identity changed after scheduling. Review before sending." }, null);
           continue;
         }
+        // Step 6a: build the exact email (greeting, footer, unsubscribe link) and check every rule first.
+        const composed = await composeOutreachEmail({ contact, salesperson, sequence, customSubject: log.customSubject, customBody: log.customBody });
+        if ("error" in composed) {
+          await storage.updateEmailSequenceLog(log.id, { status: "needs_review", errorMessage: composed.error }, null);
+          continue;
+        }
+        const held = await checkBeforeSending(composed);
+        if (held) {
+          // Waits in the queue (switch off, paused, today's limit) or needs a look (placeholders, never-email list...).
+          if (!held.retryLater) await storage.updateEmailSequenceLog(log.id, { status: "needs_review", errorMessage: held.reason }, null);
+          else await storage.updateEmailSequenceLog(log.id, { errorMessage: held.reason }, null);
+          stats.errors.push(held.reason);
+          if (/limit|paused|Paused|Sending is off/.test(held.reason)) break; // nothing else can go out this run either
+          continue;
+        }
         const claim = await claimRecipientSend(log.id, contact.email);
         if ("rejection" in claim) {
           stats.errors.push(claim.rejection);
           continue;
         }
-        const result = await sendSequenceEmail({
-          contact: { ...contact, email: claim.recipient },
-          salesperson,
-          sequence,
-          customSubject: log.customSubject,
-          customBody: log.customBody,
-        });
+        const result = await sendThroughGmail({ ...composed, to: claim.recipient });
 
         if (result.success) {
           const sentAt = new Date();
@@ -343,7 +352,7 @@ export async function processEmailSequences(): Promise<{
             console.error(`[AutoChain] Failed to schedule next sequence for contact ${log.contactId}: ${msg}`);
           }
         } else {
-          const errMsg = result.error || "Unknown Brevo error";
+          const errMsg = result.error || "Unknown sending error";
           console.error(`[EmailScheduler] FAILED to send to ${contact.email}: ${errMsg}`);
           await recordRecipientOutcome(log.id, false, undefined, errMsg);
           stats.failed++;

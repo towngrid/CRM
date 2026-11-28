@@ -1,5 +1,8 @@
 // From Replit Auth and Database blueprints
 import { stageLabel } from "@shared/dealStages";
+import { trackForContact, trackLabel } from "@shared/outreach";
+import { ownerNameResearch } from "@shared/research";
+import { isSuppressed } from "./outreach/safety";
 import { CONTACT_OWNER_LOOKUP_PURPOSE, contactOwnerLookupIdentity, contactOwnerLookupMatches } from "@shared/contactOwnerLookup";
 import { 
   type Contact, 
@@ -1355,33 +1358,20 @@ export class DatabaseStorage implements IStorage {
           continue;
         }
         
-        // Enforce track matching rules:
-        // - bare "custom" track → accepts any contact (full bypass)
-        // - "salon_custom" / "mobile_custom" → accepts any salon/mobile contact
-        //   regardless of whether they use software (these are the "General" tracks)
-        // - all other tracks → contact track must match exactly
+        // TownGrid tracks (Step 6a): a contact goes on the track matching its List
+        // (Get Seen or Ordering). A bare "custom" sequence accepts anyone. Never-email
+        // addresses can't be enrolled.
         const seqTrack = sequence.sequenceTrack;
-        const bType = contact.businessType === "mobile" ? "mobile" : "salon";
-        const contactTrack = contact.sequenceTrack ||
-          `${bType}_${contact.usesSoftware === "Yes" ? "uses_competitor" : "no_software"}`;
-
-        if (seqTrack === "custom") {
-          // bare custom — no restriction
-        } else if (seqTrack === "salon_custom" || seqTrack === "mobile_custom") {
-          // Prefixed general track — only check business type prefix
-          const seqBizType = seqTrack.replace("_custom", ""); // "salon" or "mobile"
-          if (seqBizType !== bType) {
-            failed.push({
-              contactId,
-              error: `This sequence is for ${seqBizType} businesses but contact is a ${bType} business`
-            });
-            continue;
-          }
-        } else if (contactTrack !== seqTrack) {
+        const contactTrack = trackForContact(contact);
+        if (seqTrack !== "custom" && contactTrack !== seqTrack) {
           failed.push({
             contactId,
-            error: `Contact track (${contactTrack}) does not match sequence track (${seqTrack})`
+            error: `This contact is on the ${trackLabel(contactTrack)} list but this is the ${trackLabel(seqTrack)} sequence`
           });
+          continue;
+        }
+        if (await isSuppressed(contact.email)) {
+          failed.push({ contactId, error: "This address is on the never-email list (unsubscribed, replied STOP or bounced)" });
           continue;
         }
         
@@ -2278,10 +2268,16 @@ export class DatabaseStorage implements IStorage {
         firstName: candidate.firstName,
         lastName: candidate.lastName,
       };
+      // A strongly matched, owner-role, source-backed name is "Supported" (PRE-VISIT-RESEARCH.md); when Seann
+      // chooses to greet by name, the Research fields record it so cold emails use it (Step 6a rule).
+      const research = input.usePersonalName
+        ? ownerNameResearch(contact.research, candidate)
+        : contact.research;
       const [updatedContact] = await tx.update(contacts).set({
         firstName: candidate.firstName,
         lastName: candidate.lastName,
         useBusinessNameForEmail: input.usePersonalName ? "No" : "Yes",
+        research,
         notes: JSON.stringify(notes),
       }).where(and(eq(contacts.id, contact.id), eq(contacts.userId, userId))).returning();
       const updatedOwnerName = { ...ownerName, usePersonalName: input.usePersonalName };

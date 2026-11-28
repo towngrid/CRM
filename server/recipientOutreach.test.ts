@@ -33,7 +33,7 @@ test("transactional address reservations cover concurrent owners, sends, edits, 
   const database = db as any, original = { transaction: database.transaction, select: database.select };
   let memory: Record<string, any[]> = {
     contacts: [{ id:"c1",userId:"owner1",email:" Team@Fixture.Example " },{ id:"c2",userId:"owner2",email:"team@fixture.example" }],
-    activities: [], email_sequence_logs: [],
+    activities: [], email_sequence_logs: [], email_suppressions: [],
   };
   let queue = Promise.resolve(), failSave = false, locks = 0;
   const dialect = new PgDialect();
@@ -122,7 +122,7 @@ test("transactional address reservations cover concurrent owners, sends, edits, 
       "getInboxMessages", "getEmailSequenceLogs", "getEmailSequencesByTrack"];
     const originals = Object.fromEntries(methods.map(method=>[method,crm[method]]));
     const template = (step: number) => ({id:`template-${step}`,userId:"legacyOwner",strategy:"no_software",
-      sequenceTrack:"salon_no_software",sequenceNumber:step,isActive:"true",daysAfterNoReply:7});
+      sequenceTrack:"get_seen",sequenceNumber:step,isActive:"true",daysAfterNoReply:7});
     try {
       crm.getContact=async(id:string)=>memory.contacts.find(c=>c.id===id);
       crm.getEmailSequence=async()=>template(1);
@@ -130,7 +130,7 @@ test("transactional address reservations cover concurrent owners, sends, edits, 
       const enroll = () => crm.bulkCreateEmailSequenceLogs("template-1",["legacy"],"legacyOwner",
         new Date(Date.now()+60_000),undefined,undefined,undefined,manual);
       const scheduled = await enroll();
-      assert.equal(scheduled.successful.length,1);
+      assert.equal(scheduled.successful.length,1, JSON.stringify(scheduled.failed));
       const newLog = scheduled.successful[0];
       const evidence = memory.activities.map(a=>JSON.parse(a.description)).find(e=>e.logId===newLog.id);
       assert.equal(evidence.sequenceRunId,newLog.id);
@@ -146,7 +146,7 @@ test("transactional address reservations cover concurrent owners, sends, edits, 
 
       // A completed older run's step 2 and reply must not suppress this new run's step 2.
       memory.email_sequence_logs.push({id:"old-step-2",contactId:"legacy",userId:"legacyOwner",
-        status:"sent",sequenceNumber:2,sequenceTrack:"salon_no_software",sequenceId:"template-2"});
+        status:"sent",sequenceNumber:2,sequenceTrack:"get_seen",sequenceId:"template-2"});
       crm.getInboxMessages=async()=>[{receivedAt:new Date("2020-01-01")}];
       crm.getEmailSequenceLogs=async()=>memory.email_sequence_logs.filter(l=>l.contactId==="legacy");
       crm.getEmailSequencesByTrack=async()=>[template(2),template(3)];

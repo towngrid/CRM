@@ -1,3 +1,5 @@
+import { ownerNameResearch, type Research } from "./research";
+
 export type SalonOwnerNameStatus =
   | "not_searched"
   | "searching"
@@ -78,12 +80,16 @@ export function salonOwnerNameForImport(ownerName: OwnerNameResult | null | unde
   lastName: string | null;
   useBusinessNameForEmail: "Yes" | "No";
   candidate: SalonOwnerNameCandidate | null;
+  research: Research | null;
 } {
   const candidate = isStrongApprovedOwnerCandidate(ownerName);
+  const personal = !!(candidate && ownerName?.usePersonalName);
   return {
     firstName: candidate?.firstName || null,
     lastName: candidate?.lastName || null,
-    useBusinessNameForEmail: candidate && ownerName?.usePersonalName ? "No" : "Yes",
+    useBusinessNameForEmail: personal ? "No" : "Yes",
     candidate,
+    // An approved, source-backed owner chosen for a personal greeting is Supported (Step 6a greeting rule).
+    research: personal && candidate ? ownerNameResearch(null, candidate) : null,
   };
 }

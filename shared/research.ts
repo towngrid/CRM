@@ -147,3 +147,17 @@ export function researchFromLead(lead: LeadLike): Research {
     filledFromSearchAt: new Date().toISOString(),
   };
 }
+
+/** Research fields after an approved, source-backed owner name is applied: the name counts as Supported. */
+export function ownerNameResearch(
+  current: unknown,
+  candidate: { firstName: string; role?: string | null; sources?: { url?: string }[] },
+): Research {
+  return {
+    ...readResearch(current),
+    ownerFirstName: candidate.firstName,
+    ownerRole: candidate.role ?? "owner",
+    ownerStatus: "Supported",
+    ownerSource: candidate.sources?.[0]?.url ?? "approved owner-name search",
+  };
+}

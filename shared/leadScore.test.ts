@@ -56,7 +56,7 @@ test("'website run by the ordering company' is only Slice/ChowNow/Owner.com-type
   assert.ok(keys(scoreLead(base({ findings: site("Owner.com") }), points)).includes("ordering_company_website"));
 });
 
-test("restaurants get ordering points on top of Get Seen points (Seann, Nov 24)", () => {
+test("restaurants already on delivery apps get no ordering points, only their Get Seen points (Seann, Nov 30)", () => {
   const r = scoreLead(base({
     leadList: "ordering",
     findings: {
@@ -65,12 +65,27 @@ test("restaurants get ordering points on top of Get Seen points (Seann, Nov 24)"
       ordering: { ownOrdering: "no", sendsToApps: "yes", appsFromSearch: [{ service: "doordash" }, { service: "slice" }], siteLinks: [{ service: "ubereats" }] },
     },
   }), points);
-  assert.deepEqual(keys(r), ["apps_no_own_ordering", "good_rating", "order_button_to_apps", "slice", "social_not_linked"]);
-  assert.equal(r.score, 25 + 20 + 10 + 10 + 5);
-  assert.equal(r.tier, "A");
+  assert.deepEqual(keys(r), ["good_rating", "social_not_linked"]);
+  assert.equal(r.score, 10 + 5);
+  assert.equal(r.tier, "C");
 });
 
-test("own ordering already: no 'on apps, no own ordering' points; GloriaFood +30", () => {
+test("no online ordering anywhere: +25 on top of Get Seen points", () => {
+  const r = scoreLead(base({
+    leadList: "ordering",
+    findings: { website: { url: null }, social: { facebookUrl: "f" }, ordering: { ownOrdering: "no", sendsToApps: "no", appsFromSearch: [], siteLinks: [] } },
+  }), points);
+  assert.deepEqual(keys(r), ["good_rating", "no_online_ordering", "no_website"]);
+  assert.equal(r.score, 25 + 10 + 25);
+  // A delivery link for another location doesn't count as being on the apps.
+  const other = scoreLead(base({
+    leadList: "ordering",
+    findings: { website: { url: null }, social: { facebookUrl: "f" }, ordering: { ownOrdering: "no", sendsToApps: "no", appsFromSearch: [], siteLinks: [{ service: "ubereats", otherLocation: true }] } },
+  }), points);
+  assert.ok(keys(other).includes("no_online_ordering"));
+});
+
+test("own ordering already: no 'no online ordering' points; GloriaFood +30", () => {
   const f = (platform: string) => ({ website: { url: "u", googleButton: "ok", loads: "yes", phoneFriendly: "yes" }, social: { facebookUrl: "f" },
     ordering: { ownOrdering: "yes", ownOrderingPlatform: platform, sendsToApps: "no", appsFromSearch: [{ service: "doordash" }], siteLinks: [] } });
   assert.deepEqual(keys(scoreLead(base({ leadList: "ordering", findings: f("Toast") }), points)), ["good_rating"]);

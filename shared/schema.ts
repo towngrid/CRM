@@ -180,6 +180,8 @@ export const emailSequenceLogs = pgTable("email_sequence_logs", {
   brevoMessageId: text("brevo_message_id"), // Brevo messageId returned after sending (for open/click tracking)
   openedAt: timestamp("opened_at"),         // First time the email was opened (from Brevo events API)
   clickedAt: timestamp("clicked_at"),       // First time a link was clicked (from Brevo events API)
+  gmailMessageId: text("gmail_message_id"), // Step 6b: Gmail's id for the sent email
+  gmailThreadId: text("gmail_thread_id"),   // Step 6b: Gmail's conversation id, to match replies and bounces
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -194,6 +196,8 @@ export const inboxMessages = pgTable("inbox_messages", {
   bodyHtml: text("body_html"),
   isRead: text("is_read").notNull().default("false"), // true, false
   receivedAt: timestamp("received_at").defaultNow(),
+  gmailMessageId: text("gmail_message_id").unique(), // Step 6b: a Gmail message is saved once
+  gmailThreadId: text("gmail_thread_id"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -837,3 +841,19 @@ export const outreachSettings = pgTable("outreach_settings", {
   dailyCapMax: integer("daily_cap_max").notNull().default(30),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
+
+// Step 6b: the Gmail connection for seann@towngrid.contact (one row, key "global"). The refresh
+// token is stored encrypted (AES-256-GCM, key derived from SESSION_SECRET); never shown or logged.
+export const gmailConnection = pgTable("gmail_connection", {
+  key: text("key").primaryKey(),
+  email: text("email").notNull(),
+  refreshTokenEncrypted: text("refresh_token_encrypted").notNull(),
+  scopes: text("scopes"),
+  connectedByUserId: varchar("connected_by_user_id"),
+  connectedAt: timestamp("connected_at").defaultNow().notNull(),
+  lastHistoryId: text("last_history_id"), // where the reply check left off
+  lastCheckedAt: timestamp("last_checked_at"),
+  lastError: text("last_error"),
+  testThreadIds: jsonb("test_thread_ids").$type<string[]>().notNull().default([]), // test emails to Seann's own addresses
+});
+export type GmailConnection = typeof gmailConnection.$inferSelect;

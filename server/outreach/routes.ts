@@ -6,6 +6,7 @@ import { db } from "../db";
 import { emailSequenceLogs } from "@shared/schema";
 import { dailyLimit } from "@shared/outreach";
 import { isOutreachSendingEnabled } from "../appConfig";
+import { gmailStatus, registerGmailRoutes } from "./gmail";
 import {
   REASON_LABELS, emailFromToken, getOutreachSettings, listSuppressions, removeHandAdded, saveOutreachSettings, seedTownGridSequences, suppress,
   type SuppressionReason,
@@ -31,12 +32,13 @@ function masked(email: string): string {
 export async function sentToday(now = new Date()): Promise<number> {
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(emailSequenceLogs)
-    .where(and(eq(emailSequenceLogs.status, "sent"), gte(emailSequenceLogs.sentAt, start)));
+    .where(gte(emailSequenceLogs.sentAt, start)); // sent today, whatever happened after (replied, bounced)
   return row?.count ?? 0;
 }
 
 export function registerOutreachRoutes(app: Express, isAdmin: RequestHandler) {
   seedTownGridSequences().catch(error => console.error("[Outreach] Could not add the placeholder emails:", error));
+  registerGmailRoutes(app, isAdmin);
 
   // Public: the unsubscribe page. A click on the button (or a mail app's one-click unsubscribe)
   // adds the address to the never-email list. Opening the page alone changes nothing, so link
@@ -74,7 +76,8 @@ export function registerOutreachRoutes(app: Express, isAdmin: RequestHandler) {
       sendingSwitchOn: isOutreachSendingEnabled(),
       todayLimit: dailyLimit(settings.rampStartDate, new Date(), settings.dailyCapMax),
       sentToday: sent,
-      gmailConnected: false, // Step 6b
+      gmailConnected: (await gmailStatus()).connected,
+      gmail: await gmailStatus(),
     });
   });
 

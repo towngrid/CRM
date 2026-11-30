@@ -32,9 +32,13 @@ export const DEFAULT_SCORE_POINTS: readonly ScorePoint[] = [
   { key: "few_reviews", group: "get_seen", label: "Review count under half the average of the top 3 in the same search", points: 10, source: "Pass 1" },
   { key: "no_social", group: "get_seen", label: "No Facebook and no Instagram found", points: 10, source: "Pass 1" },
   { key: "social_not_linked", group: "get_seen", label: "Social accounts exist but aren't linked from the website", points: 5, source: "Pass 1" },
-  { key: "apps_no_own_ordering", group: "ordering", label: "On DoorDash / Uber Eats / Grubhub / Seamless, no ordering of its own", points: 25, source: "Pass 1" },
-  { key: "order_button_to_apps", group: "ordering", label: "Own website's Order button goes to one of those apps", points: 20, source: "Pass 1" },
-  { key: "slice", group: "ordering", label: "Orders through Slice (per-order fee pitch)", points: 10, source: "Pass 1" },
+  // Nov 30 (Seann): restaurants already on delivery apps are poor ordering targets (usually happy with
+  // them), but still good Get Seen prospects. The score is one number, so "on the apps" counts 0, not
+  // against them; no online ordering and GloriaFood earn ordering points.
+  { key: "no_online_ordering", group: "ordering", label: "No online ordering anywhere (not on delivery apps, none on its own site)", points: 25, source: "Pass 1" },
+  { key: "apps_no_own_ordering", group: "ordering", label: "On DoorDash / Uber Eats / Grubhub / Seamless (poor ordering prospect, still fine for Get Seen)", points: 0, source: "Pass 1" },
+  { key: "order_button_to_apps", group: "ordering", label: "Own website's Order button goes to one of those apps", points: 0, source: "Pass 1" },
+  { key: "slice", group: "ordering", label: "Orders through Slice", points: 0, source: "Pass 1" },
   { key: "gloriafood", group: "ordering", label: "On GloriaFood (shutting down: must switch)", points: 30, source: "Pass 1" },
   { key: "good_rating", group: "alive", label: "Rating 4.0+ and 30+ Google reviews", points: 10, source: "Pass 1" },
   { key: "recent_review", group: "alive", label: "A Google review in the last 60 days", points: 5, source: "Pass 2" },
@@ -153,9 +157,12 @@ export function scoreLead(input: ScoreInput, points: ScorePoint[]): ScoreResult 
       ...(ordering.siteLinks ?? []).filter((l: any) => !l.otherLocation).map((l: any) => l.service),
     ]);
     const bigApps = ["doordash", "ubereats", "grubhub", "seamless", "postmates"].filter(k => appLabels.has(k));
-    if (bigApps.length && ordering.ownOrdering !== "yes") {
-      add("apps_no_own_ordering", `on ${bigApps.map(k => ORDERING_SERVICES.find(s => s.key === k)?.label ?? k).join(", ")}, no own ordering`);
+    if (bigApps.length) {
+      add("apps_no_own_ordering", `on ${bigApps.map(k => ORDERING_SERVICES.find(s => s.key === k)?.label ?? k).join(", ")}`);
     }
+    const onAnyApp = ordering.sendsToApps === "yes" ||
+      [...appLabels].some(k => ORDERING_SERVICES.find(s => s.key === k)?.marketplace);
+    if (!onAnyApp && ordering.ownOrdering !== "yes" && !appLabels.has("gloriafood")) add("no_online_ordering", "no online ordering anywhere");
     if (ordering.sendsToApps === "yes") add("order_button_to_apps", "own website sends customers to delivery apps");
     if (appLabels.has("slice")) add("slice", "orders through Slice");
     if (appLabels.has("gloriafood") || /gloriafood/i.test(ordering.ownOrderingPlatform ?? "")) add("gloriafood", "on GloriaFood (shutting down)");

@@ -341,6 +341,8 @@ export async function processEmailSequences(): Promise<{
         if (result.success) {
           const sentAt = new Date();
           await recordRecipientOutcome(log.id, true, result.messageId);
+          // Gmail's ids let the reply check match replies and bounces to this email (Step 6b).
+          await storage.updateEmailSequenceLog(log.id, { gmailMessageId: result.messageId ?? null, gmailThreadId: result.threadId ?? null }, null);
           stats.sent++;
           console.log(`Sent Sequence ${sequence.sequenceNumber} to ${contact.email}`);
 

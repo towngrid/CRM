@@ -99,6 +99,8 @@ export default function Settings() {
   }
 
   return (
+    // The app frame doesn't scroll, so the page scrolls itself (Dec 1: the lower cards were out of reach).
+    <div className="flex-1 min-h-0 overflow-y-auto" data-testid="settings-scroll">
     <div className="container mx-auto p-6 max-w-4xl">
       <div className="mb-6">
         <h1 className="text-3xl font-bold" data-testid="text-settings-title">Settings</h1>
@@ -230,6 +232,7 @@ export default function Settings() {
         {authUser?.role === "admin" && <OutreachSettings />}
         {authUser?.role === "admin" && <ScorePointsEditor />}
       </div>
+    </div>
     </div>
   );
 }

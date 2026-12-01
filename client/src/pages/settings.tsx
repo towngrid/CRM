@@ -175,7 +175,7 @@ export default function Settings() {
                   name="workEmail"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>From Email Address</FormLabel>
+                      <FormLabel>Email in your signature</FormLabel>
                       <FormControl>
                         <Input 
                           placeholder="seann@towngrid.contact" 
@@ -184,7 +184,7 @@ export default function Settings() {
                         />
                       </FormControl>
                       <FormDescription>
-                        This address appears as the sender on all outgoing email sequences (e.g., seann@towngrid.contact).
+                        Fills [Sales_Email] in email text (use seann@towngrid.contact). Cold emails are always sent from the Gmail connected in Settings → Outreach.
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -195,7 +195,7 @@ export default function Settings() {
                   name="replyToEmail"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Reply-To Email Address</FormLabel>
+                      <FormLabel>Reply-To Email Address (not used for cold email)</FormLabel>
                       <FormControl>
                         <Input 
                           placeholder="seann@towngrid.contact" 
@@ -204,7 +204,7 @@ export default function Settings() {
                         />
                       </FormControl>
                       <FormDescription>
-                        Where lead replies are routed for the CRM Inbox (e.g., seann@towngrid.contact). If left blank, replies go to your From address.
+                        Leave blank. Replies to cold emails come back to the connected Gmail and appear in the Inbox automatically.
                       </FormDescription>
                       <FormMessage />
                     </FormItem>

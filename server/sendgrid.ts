@@ -163,7 +163,8 @@ export async function sendReplyNotificationEmail({
   salesperson: User;
   contactName: string;
 }): Promise<void> {
-  const notifyEmail = salesperson.workEmail || salesperson.email;
+  // The alert goes to the sign-in address (e.g. seann@towngrid.net), not the cold-email mailbox.
+  const notifyEmail = salesperson.email || salesperson.workEmail;
   if (!notifyEmail) return;
 
   const subject = `You have a reply in ${APP_NAME}. Check the Inbox`;

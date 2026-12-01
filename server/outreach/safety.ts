@@ -1,9 +1,9 @@
 // Step 6a: the never-email list, unsubscribe links, and outreach settings.
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, like, sql } from "drizzle-orm";
 import { db } from "../db";
 import { emailSequences, emailSuppressions, outreachSettings, users } from "@shared/schema";
-import { OUTREACH_STRATEGY, OUTREACH_TRACKS, placeholderStep } from "@shared/outreach";
+import { OUTREACH_STRATEGY, OUTREACH_TRACKS, PLACEHOLDER, startingStep } from "@shared/outreach";
 
 export type SuppressionReason = "unsubscribed" | "replied_stop" | "bounced" | "added_by_hand";
 
@@ -104,7 +104,7 @@ export async function seedTownGridSequences(): Promise<number> {
   for (const admin of admins) {
     for (const track of OUTREACH_TRACKS) {
       for (let n = 1; n <= 5; n++) {
-        const step = placeholderStep(track.value, n);
+        const step = startingStep(track.value, n);
         const rows = await db.insert(emailSequences).values({
           userId: admin.id, strategy: OUTREACH_STRATEGY, sequenceTrack: track.value, sequenceNumber: n,
           subject: step.subject, body: step.body, daysAfterNoReply: step.daysAfterNoReply, isActive: "true",
@@ -113,6 +113,21 @@ export async function seedTownGridSequences(): Promise<number> {
       }
     }
   }
-  if (added) console.log(`[Outreach] Added ${added} placeholder emails for the Get Seen and Ordering tracks.`);
-  return added;
+  if (added) console.log(`[Outreach] Added ${added} starting emails for the Get Seen and Ordering tracks.`);
+
+  // Dec 1: the approved Get Seen wording replaces the Get Seen emails that still hold placeholder
+  // text. Emails Seann has already edited (no [[WRITE THIS]] left) are never overwritten.
+  let filled = 0;
+  for (let n = 1; n <= 5; n++) {
+    const step = startingStep("get_seen", n);
+    const rows = await db.update(emailSequences)
+      .set({ subject: step.subject, body: step.body, daysAfterNoReply: step.daysAfterNoReply, updatedAt: new Date() })
+      .where(and(
+        eq(emailSequences.strategy, OUTREACH_STRATEGY), eq(emailSequences.sequenceTrack, "get_seen"),
+        eq(emailSequences.sequenceNumber, n), like(emailSequences.body, `%${PLACEHOLDER}%`),
+      )).returning({ id: emailSequences.id });
+    filled += rows.length;
+  }
+  if (filled) console.log(`[Outreach] Put the approved Get Seen wording into ${filled} email(s).`);
+  return added + filled;
 }

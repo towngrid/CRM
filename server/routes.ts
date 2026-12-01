@@ -39,6 +39,7 @@ import { registerOutreachRoutes } from "./outreach/routes";
 import { getConnection as getGmailConnection, rememberTestThread, sendThroughGmail, testRecipientAllowed } from "./outreach/gmail";
 import { getOutreachSettings, unsubscribeUrl } from "./outreach/safety";
 import { outreachFooter } from "@shared/outreach";
+import { renderSequenceText } from "./outreach/mailer";
 import { trackForContact, trackLabel as outreachTrackLabel } from "@shared/outreach";
 import { dashboardMetrics } from "@shared/dashboardMetrics";
 import { activityText, contactDisplayName } from "@shared/activityText";
@@ -113,8 +114,14 @@ async function runSequenceTest(run: TestRun): Promise<void> {
       // wording ([[WRITE THIS]]) is allowed here so he can see where it sits.
       const settings = await getOutreachSettings();
       const link = getAppUrl() ? unsubscribeUrl(run.toEmail, getAppUrl()) : undefined;
-      const subject = `[TEST Email ${seqNum}] ` + replaceTemplateVariables(seq.subject, contact, salesperson);
-      const body = replaceTemplateVariables(seq.body, contact, salesperson)
+      const text = renderSequenceText({ contact, salesperson, sequence: seq });
+      if (text.missing.length) {
+        step.status = "failed";
+        step.error = `Not sent: missing ${text.missing.join(", ")} for this contact. Fill it in and run the test again.`;
+        continue;
+      }
+      const subject = `[TEST Email ${seqNum}${text.version ? `, version ${text.version}` : ""}] ` + text.subject;
+      const body = text.body
         + (settings.mailingAddress && link
           ? outreachFooter(settings.mailingAddress, link)
           : "\n\n--\n(Footer with TownGrid's mailing address and the unsubscribe link goes here once the address is set in Settings → Outreach.)");

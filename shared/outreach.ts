@@ -2,11 +2,13 @@
 // server, the screens and the tests. Sending itself stays off until ENABLE_OUTREACH_SENDING is "on"
 // (after Seann's written SEAP approval), and never goes through Brevo.
 
+import { GET_SEEN_EMAILS } from "./outreachEmails";
+
 // ── Tracks ──────────────────────────────────────────────────────────────────
 export type OutreachTrack = "get_seen" | "ordering";
 
 export const OUTREACH_TRACKS: readonly { value: OutreachTrack; label: string; meaning: string }[] = [
-  { value: "get_seen", label: "Get Seen", meaning: "Website, Google profile and social. \"Starting from scratch\" leads open with the price." },
+  { value: "get_seen", label: "Get Seen", meaning: "Website, Google profile and social. Email 1 picks its opening by lead type; the price comes in email 3." },
   { value: "ordering", label: "Ordering", meaning: "Restaurants, pizzerias and food trucks: own online ordering instead of delivery-app commissions." },
 ];
 
@@ -29,7 +31,13 @@ export function hasPlaceholder(...texts: (string | null | undefined)[]): boolean
 }
 
 /** Days to wait after the previous email with no reply (email 1 is scheduled by hand). */
-export const DEFAULT_STEP_DAYS = [0, 3, 4, 7, 14] as const;
+export const DEFAULT_STEP_DAYS = [0, 3, 4, 5, 8] as const; // days 0, 3, 7, 12, 20 (EMAIL-SEQUENCES.md)
+
+/** The starting email n of a track: the approved Get Seen wording, or a placeholder until a track is written. */
+export function startingStep(track: OutreachTrack, n: number): { subject: string; body: string; daysAfterNoReply: number | null } {
+  if (track === "get_seen" && GET_SEEN_EMAILS[n - 1]) return { ...GET_SEEN_EMAILS[n - 1] };
+  return placeholderStep(track, n);
+}
 
 export function placeholderStep(track: OutreachTrack, n: number): { subject: string; body: string; daysAfterNoReply: number | null } {
   const label = trackLabel(track);
@@ -68,8 +76,7 @@ export function outreachFooter(mailingAddress: string, unsubscribeUrl: string): 
     "",
     "--",
     `TownGrid · ${mailingAddress.trim().replace(/\s*\n\s*/g, ", ")}`,
-    "towngrid.net",
-    `Don't want these emails? Unsubscribe: ${unsubscribeUrl} (or reply STOP).`,
+    `Not interested? Reply STOP or unsubscribe here: ${unsubscribeUrl}`,
   ].join("\n");
 }
 
@@ -121,6 +128,8 @@ export function sendBlocker(c: SendCheck): string | null {
   if (c.suppressed) return "This address is on the never-email list (unsubscribed, replied STOP or bounced).";
   if (!c.mailingAddress?.trim()) return "TownGrid's mailing address isn't set (Settings → Outreach); every cold email must include it.";
   if (hasPlaceholder(c.subject, c.body)) return "This email still has placeholder wording ([[WRITE THIS]]). Write the real text first.";
+  const missing = Array.from(new Set(`${c.subject}\n${c.body}`.match(/\[\[NEEDS [^\]]+\]\]/g) ?? []));
+  if (missing.length) return `This email is missing ${missing.map(m => m.slice(8, -2).toLowerCase()).join(", ")}. Fill it in, then it can send.`;
   if (c.sentToday >= c.dailyLimit) return c.dailyLimit === 0
     ? "The ramp-up hasn't started (set the first sending day in Settings → Outreach)."
     : `Today's limit of ${c.dailyLimit} is reached (ramp-up); it continues tomorrow.`;

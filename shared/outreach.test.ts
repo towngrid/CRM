@@ -14,9 +14,8 @@ test("tracks follow the contact's List", () => {
 });
 
 test("placeholder emails can never be sent", () => {
-  const step = placeholderStep("get_seen", 1);
+  const step = placeholderStep("ordering", 1);
   assert.ok(hasPlaceholder(step.subject, step.body));
-  assert.match(step.body, /lead with the price/);
   assert.equal(step.daysAfterNoReply, null, "email 1 is scheduled by hand");
   assert.equal(placeholderStep("ordering", 3).daysAfterNoReply, 4);
 });
@@ -30,8 +29,7 @@ test("greeting: first name only when Supported", () => {
 test("every email ends with the mailing address, unsubscribe link and STOP", () => {
   const f = outreachFooter("PO Box 12\nGlen Cove, NY 11542", "https://crm.example/u/abc");
   assert.match(f, /TownGrid · PO Box 12, Glen Cove, NY 11542/);
-  assert.match(f, /Unsubscribe: https:\/\/crm\.example\/u\/abc \(or reply STOP\)/);
-  assert.match(f, /towngrid\.net/);
+  assert.match(f, /Not interested\? Reply STOP or unsubscribe here: https:\/\/crm\.example\/u\/abc/);
 });
 
 test("ramp-up: 5, 10, 20, then 30 a day; nothing before it starts", () => {

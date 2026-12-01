@@ -30,6 +30,8 @@ export interface Research {
   bestPlan: string;
   oneThing: string;
   oneThingSource: string;
+  /** A sample website (or website refresh) already built for them; cold email 1 then says it exists. */
+  sampleSiteUrl: string;
   objection: string;
   nextStep: NextStep;
   // Pass 3: Seann's hand checklist
@@ -49,7 +51,7 @@ export const EMPTY_RESEARCH: Research = {
   ownerFirstName: "", ownerRole: "", ownerStatus: "Not confirmed", ownerSource: "",
   emailSource: "", contactFormStatus: "", contactFormKind: "",
   orderingPlatform: "", orderingUrl: "", deliveryApps: "", deliveryButtons: "",
-  googleProfile: "", bestPlan: "", oneThing: "", oneThingSource: "", objection: "", nextStep: "",
+  googleProfile: "", bestPlan: "", oneThing: "", oneThingSource: "", sampleSiteUrl: "", objection: "", nextStep: "",
   handChecked: false, facebookFollowers: "", instagramFollowers: "", lastPostDate: "", coverPhotoBad: false, googleWrong: "",
   notes: "",
 };

@@ -160,8 +160,9 @@ export default function ResearchPanel({ contactId, dealId }: { contactId: string
           <Field label="Next step"><Pick value={r.nextStep} onChange={v => set({ nextStep: v })} options={["Visit", "Cold email", "Call", "Skip"] as const} /></Field>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
-          <Field label="One thing to show the owner"><Input className="h-8" value={r.oneThing} onChange={e => set({ oneThing: e.target.value })} /></Field>
+          <Field label="One thing to show the owner" hint={"Cold email 1 uses it as a phrase, e.g. \"your Google profile has 6 reviews nobody has answered\""}><Input className="h-8" value={r.oneThing} onChange={e => set({ oneThing: e.target.value })} /></Field>
           <Field label="Source for it"><Input className="h-8" value={r.oneThingSource} onChange={e => set({ oneThingSource: e.target.value })} /></Field>
+          <Field label="Sample website link" hint="Only once it's built: cold emails then say a sample is ready"><Input className="h-8" placeholder="https://…" value={r.sampleSiteUrl} onChange={e => set({ sampleSiteUrl: e.target.value })} /></Field>
         </div>
         <Field label="Likely objection and your answer"><Textarea rows={2} value={r.objection} onChange={e => set({ objection: e.target.value })} /></Field>
         <Field label="Notes"><Textarea rows={3} value={r.notes} onChange={e => set({ notes: e.target.value })} /></Field>

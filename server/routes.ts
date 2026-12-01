@@ -36,6 +36,9 @@ import { registerBusinessSearchRoutes } from "./businessSearch/routes";
 import { registerIndustryRoutes } from "./industryRoutes";
 import { registerResearchRoutes } from "./researchRoutes";
 import { registerOutreachRoutes } from "./outreach/routes";
+import { getConnection as getGmailConnection, rememberTestThread, sendThroughGmail, testRecipientAllowed } from "./outreach/gmail";
+import { getOutreachSettings, unsubscribeUrl } from "./outreach/safety";
+import { outreachFooter } from "@shared/outreach";
 import { trackForContact, trackLabel as outreachTrackLabel } from "@shared/outreach";
 import { dashboardMetrics } from "@shared/dashboardMetrics";
 import { activityText, contactDisplayName } from "@shared/activityText";
@@ -105,15 +108,25 @@ async function runSequenceTest(run: TestRun): Promise<void> {
         continue;
       }
 
-      const subject = `[TEST Seq ${seqNum}] ` + replaceTemplateVariables(seq.subject, contact, salesperson);
-      const body = replaceTemplateVariables(seq.body, contact, salesperson);
+      // Step 6c (Dec 1): the test sends exactly like the real thing, through the connected
+      // towngrid.contact Gmail (never Brevo), but only to Seann's own address. Placeholder
+      // wording ([[WRITE THIS]]) is allowed here so he can see where it sits.
+      const settings = await getOutreachSettings();
+      const link = getAppUrl() ? unsubscribeUrl(run.toEmail, getAppUrl()) : undefined;
+      const subject = `[TEST Email ${seqNum}] ` + replaceTemplateVariables(seq.subject, contact, salesperson);
+      const body = replaceTemplateVariables(seq.body, contact, salesperson)
+        + (settings.mailingAddress && link
+          ? outreachFooter(settings.mailingAddress, link)
+          : "\n\n--\n(Footer with TownGrid's mailing address and the unsubscribe link goes here once the address is set in Settings → Outreach.)");
 
-      const result = await sendEmail({
+      const result = await sendThroughGmail({
         to: run.toEmail,
         subject,
         body,
-        fromName: `[TEST] ${salesperson.firstName || "TownGrid"}`,
+        unsubscribeUrl: link,
+        fromName: salesperson.firstName ? `${salesperson.firstName} at TownGrid` : "TownGrid",
       });
+      if (result.success) await rememberTestThread(result.threadId);
 
       if (result.success) {
         step.status = "sent";
@@ -140,7 +153,7 @@ async function runSequenceTest(run: TestRun): Promise<void> {
       `Sequence Test Results`,
       `═══════════════════`,
       `Contact: ${run.contactName}`,
-      `Track: ${run.track.includes("salon") ? "Salon" : "Mobile"} - ${run.track.includes("no_software") ? "No Software" : run.track.includes("uses_competitor") ? "Uses Competitor" : "General"}`,
+      `Track: ${outreachTrackLabel(run.track)}`,
       `Test email sent to: ${run.toEmail}`,
       `Started: ${run.startedAt.toLocaleString()}`,
       `Completed: ${run.completedAt?.toLocaleString()}`,
@@ -2536,13 +2549,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // ─── Admin Sequence Test Routes ───────────────────────────────────────────
   app.post("/api/admin/sequence-test/start", isAdmin, async (req: any, res) => {
-    if (!isOutreachSendingEnabled()) {
-      return res.status(403).json({ message: OUTREACH_OFF_MESSAGE });
-    }
+    // Allowed while outreach sending is off: it only ever goes to Seann's own addresses.
     try {
       const schema = z.object({
         contactId: z.string().min(1),
-        track: z.enum(["no_software", "uses_competitor"]),
+        track: z.enum(["get_seen", "ordering"]),
         toEmail: z.string().email(),
       });
       const { contactId, track, toEmail } = schema.parse(req.body);
@@ -2550,6 +2561,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const adminUserId = req.user.claims.sub;
       const adminUser = await storage.getUser(adminUserId);
       if (!adminUser) return res.status(404).json({ message: "Admin user not found" });
+      if (!testRecipientAllowed(toEmail, adminUser)) {
+        return res.status(400).json({ message: `Test emails go only to your own addresses: ${[...new Set([...getAdminAlertEmails(), adminUser.email, adminUser.workEmail].filter(Boolean))].join(", ")}.` });
+      }
+      if (!(await getGmailConnection())) {
+        return res.status(400).json({ message: "Connect Gmail first (Settings → Outreach)." });
+      }
 
       const contact = await storage.getContact(contactId, null);
       if (!contact) return res.status(404).json({ message: "Contact not found" });
@@ -2557,7 +2574,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const sequences = await storage.getEmailSequencesByTrack(adminUserId, track);
       if (sequences.length === 0) {
         return res.status(400).json({
-          message: `No sequences found for the "${track === "no_software" ? "No Software" : "Uses Competitor"}" track. Please create your email sequences first.`
+          message: `No emails found for the ${outreachTrackLabel(track)} track. Check Outreach → ${outreachTrackLabel(track)}.`
         });
       }
 

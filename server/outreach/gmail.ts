@@ -179,6 +179,21 @@ export async function sendThroughGmail(email: SendInput): Promise<SendResult> {
   }
 }
 
+/** Remembers a test email's conversation so a reply to it shows in the Inbox (last 20 kept). */
+export async function rememberTestThread(threadId: string | undefined): Promise<void> {
+  if (!threadId) return;
+  const conn = await getConnection();
+  if (!conn) return;
+  await db.update(gmailConnection).set({ testThreadIds: [...(conn.testThreadIds ?? []), threadId].slice(-20) })
+    .where(eq(gmailConnection.key, "global"));
+}
+
+/** Test emails may only go to Seann's own addresses: ADMIN_ALERT_EMAILS plus the signed-in admin's own. */
+export function testRecipientAllowed(to: string, admin: { email?: string | null; workEmail?: string | null } | undefined): boolean {
+  const allowed = new Set([...getAdminAlertEmails(), admin?.email, admin?.workEmail].filter(Boolean).map(e => String(e).toLowerCase()));
+  return allowed.has(to.trim().toLowerCase());
+}
+
 // ── Reading replies, STOPs and bounces ──────────────────────────────────────
 let checking = false;
 

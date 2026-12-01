@@ -66,3 +66,11 @@ test("Google sends Seann back to the address he started from, and only to the CR
   assert.equal(redirectUriFor("crm-production-59a974cd.up.railway.app"), "https://crm-production-59a974cd.up.railway.app/api/gmail/callback");
   assert.equal(redirectUriFor("evil.example"), "https://crm-production-59a974cd.up.railway.app/api/gmail/callback");
 });
+
+test("Sequence Test and test emails only go to Seann's own addresses", async () => {
+  const { testRecipientAllowed } = await import("./outreach/gmail");
+  const admin = { email: "seann@towngrid.net", workEmail: "seann@towngrid.contact" };
+  assert.equal(testRecipientAllowed("Seann@TownGrid.net", admin), true);
+  assert.equal(testRecipientAllowed("seann@towngrid.contact", admin), true);
+  assert.equal(testRecipientAllowed("owner@plado.example", admin), false);
+});

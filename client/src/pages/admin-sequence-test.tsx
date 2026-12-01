@@ -7,6 +7,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import type { Contact } from "@shared/schema";
+import { OUTREACH_TRACKS, trackForContact, trackLabel } from "@shared/outreach";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -18,7 +19,7 @@ import { FlaskConical, Send, CheckCircle2, XCircle, Clock, Loader2, Mail, AlertT
 
 const testSchema = z.object({
   contactId: z.string().min(1, "Please select a contact"),
-  track: z.enum(["no_software", "uses_competitor"]),
+  track: z.enum(["get_seen", "ordering"]),
   toEmail: z.string().email("Please enter a valid email address"),
 });
 
@@ -82,20 +83,18 @@ export default function AdminSequenceTest() {
     resolver: zodResolver(testSchema),
     defaultValues: {
       contactId: "",
-      track: "no_software",
-      toEmail: user?.workEmail || user?.email || "",
+      track: "get_seen",
+      toEmail: user?.email || user?.workEmail || "",
     },
   });
 
   const selectedContactId = form.watch("contactId");
   const selectedContact = contacts.find(c => c.id === selectedContactId);
 
-  // Auto-set track based on selected contact
+  // The track follows the contact's List, as in real outreach (you can still change it).
   useEffect(() => {
     if (selectedContact) {
-      // The contact "Uses Software" field was removed in Step 6c; this page gets rebuilt for
-      // Get Seen and Ordering once the email wording is written.
-      form.setValue("track", "no_software");
+      form.setValue("track", trackForContact(selectedContact));
     }
   }, [selectedContact, form]);
 
@@ -159,7 +158,7 @@ export default function AdminSequenceTest() {
       setTestRun(run);
       toast({
         title: "Test started",
-        description: `Testing ${run.track === "no_software" ? "No Software" : "Uses Competitor"} track. Emails will arrive over the next ~74 minutes.`,
+        description: `Testing the ${trackLabel(run.track)} track through Gmail. Emails will arrive over the next ~74 minutes.`,
       });
     },
     onError: async (error: any) => {
@@ -181,7 +180,7 @@ export default function AdminSequenceTest() {
     pollingRef.current = null;
     setActiveRunId(null);
     setTestRun(null);
-    form.reset({ contactId: "", track: "no_software", toEmail: user?.workEmail || user?.email || "" });
+    form.reset({ contactId: "", track: "get_seen", toEmail: user?.email || user?.workEmail || "" });
   };
 
   const sentCount = testRun?.steps.filter(s => s.status === "sent").length ?? 0;
@@ -211,7 +210,7 @@ export default function AdminSequenceTest() {
           >
             {pingMutation.isPending
               ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Sending…</>
-              : <><Wifi className="h-4 w-4 mr-2" /> Test Connection</>}
+              : <><Wifi className="h-4 w-4 mr-2" /> Test alert email</>}
           </Button>
         </div>
 
@@ -277,8 +276,7 @@ export default function AdminSequenceTest() {
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            <SelectItem value="no_software">No Software</SelectItem>
-                            <SelectItem value="uses_competitor">Uses Competitor</SelectItem>
+                            {OUTREACH_TRACKS.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
                           </SelectContent>
                         </Select>
                         {selectedContact && (
@@ -286,7 +284,7 @@ export default function AdminSequenceTest() {
                             <p><span className="font-medium">Email:</span> {selectedContact.email || "—"}</p>
                             <p><span className="font-medium">Company:</span> {selectedContact.company || <span className="italic text-orange-500">No company set — [Business_Name] will show as "your business"</span>}</p>
                             <p><span className="font-medium">City:</span> {selectedContact.city || <span className="italic">(none)</span>}</p>
-                            <p className="pt-1 text-muted-foreground">Track auto-detected from contact's "Uses Software" field</p>
+                            <p className="pt-1 text-muted-foreground">Track picked from the contact's List (Get Seen or Ordering)</p>
                           </div>
                         )}
                         <FormMessage />
@@ -309,7 +307,7 @@ export default function AdminSequenceTest() {
                           />
                         </FormControl>
                         <p className="text-xs text-muted-foreground">
-                          All 5 test emails will be sent to this address (not the contact)
+                          All 5 test emails go to this address (not the contact), from seann@towngrid.contact through Gmail. Only your own addresses are allowed.
                         </p>
                         <FormMessage />
                       </FormItem>
@@ -348,7 +346,7 @@ export default function AdminSequenceTest() {
                   </CardTitle>
                   <CardDescription className="mt-1">
                     Contact: <span className="font-medium">{testRun.contactName}</span>
-                    &nbsp;·&nbsp;Track: <span className="font-medium">{testRun.track === "no_software" ? "No Software" : "Uses Competitor"}</span>
+                    &nbsp;·&nbsp;Track: <span className="font-medium">{trackLabel(testRun.track)}</span>
                     &nbsp;·&nbsp;To: <span className="font-medium">{testRun.toEmail}</span>
                   </CardDescription>
                 </div>

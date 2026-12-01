@@ -102,6 +102,10 @@ Rewritten with Seann, Dec 1.
 > Just following up in case my last email got buried. Running a {type} keeps you busy, I know.
 >
 > The offer still stands: a quick reply and I'll send you what I found about how {business} shows up online, plus a {site_word} you can look at. No cost, just one business owner helping out another!
+>
+> [VIDEO LINE, switched off until the video exists] Oh, and I made a short video showing what a business like yours looks like before and after TownGrid. Want to see it? Just reply "Send it" and I'll send it right over.
+
+(Decided Dec 1: the video offer goes in email 2, not email 1, so each email has one clear ask. It's a reply, not a link, so the email stays plain text. A reply stops the sequence, so Seann, or later the AI assistant, sends the video link by hand. The script is in `claude/VIDEO-SCRIPT.md`.)
 
 ### Email 3 (day 7)
 Rewritten with Seann, Dec 1. The first email with the price.

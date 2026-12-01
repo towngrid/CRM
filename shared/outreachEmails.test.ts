@@ -88,3 +88,12 @@ test("a missing value holds the email instead of sending it half-filled", () => 
   };
   assert.match(sendBlocker(check) ?? "", /missing/);
 });
+
+test("email 2's video line stays out while it's switched off; the earlier email 2 is recognised for updating", async () => {
+  const { VIDEO_LINE_ON, EARLIER_GET_SEEN_BODIES } = await import("./outreachEmails");
+  const two = fillOutreachTokens(GET_SEEN_EMAILS[1].body, metropolitan).text;
+  assert.equal(VIDEO_LINE_ON, false);
+  assert.ok(!two.includes("video"));
+  assert.ok(two.includes("helping out another!\n\n[Sales_Person]"));
+  assert.equal(EARLIER_GET_SEEN_BODIES[2][0], GET_SEEN_EMAILS[1].body.replace("[Video_Line]", ""));
+});

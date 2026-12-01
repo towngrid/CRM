@@ -9,6 +9,7 @@
 //   [Finding_Sentence]  the same, starting with a capital letter
 //   [Site_Word]         "website refresh" if they have a website, "sample website" if not
 //   [Closing_Line]      depends on whether a sample site link is saved on the Research tab
+//   [Video_Line]        email 2's video offer; left out until VIDEO_LINE_ON is switched on
 //   [Sales_Person]      your name from Settings
 // Email 1 holds one version per lead type, each starting with a line like "=== A: ... ===".
 // If a value is missing, the email is held for Seann instead of sending (nobody gets "Hi ,").
@@ -67,6 +68,14 @@ export const EMAIL1_VERSIONS = {
 } as const;
 export type Email1Version = keyof typeof EMAIL1_VERSIONS;
 
+/**
+ * Email 2's video offer (Seann, Dec 1). Switched off until the before-and-after video exists
+ * (script: claude/VIDEO-SCRIPT.md); while off, [Video_Line] is left out. It asks for a reply,
+ * never a link, so the email stays plain text; Seann sends the video link by hand.
+ */
+export const VIDEO_LINE_ON = false;
+export const VIDEO_LINE = "Oh, and I made a short video showing what a business like yours looks like before and after TownGrid. Want to see it? Just reply \"Send it\" and I'll send it right over.";
+
 export const CLOSING_SAMPLE_READY = "Oh, and I also put together a [Site_Word] for [Business_Name]. I can show you that too if you like.";
 export const CLOSING_NO_SAMPLE = "Oh, and I can put together a free [Site_Word] for [Business_Name], so you can see what it could look like. Just say the word.";
 
@@ -84,7 +93,7 @@ export const GET_SEEN_EMAILS: readonly { subject: string; body: string; daysAfte
     "",
     "Just following up in case my last email got buried. Running a [Business_Type] keeps you busy, I know.",
     "",
-    "The offer still stands: a quick reply and I'll send you what I found about how [Business_Name] shows up online, plus a [Site_Word] you can look at. No cost, just one business owner helping out another!",
+    "The offer still stands: a quick reply and I'll send you what I found about how [Business_Name] shows up online, plus a [Site_Word] you can look at. No cost, just one business owner helping out another![Video_Line]",
     "",
     GET_SEEN_SIGNATURE,
   ].join("\n") },
@@ -127,6 +136,14 @@ export const GET_SEEN_EMAILS: readonly { subject: string; body: string; daysAfte
     GET_SEEN_SIGNATURE,
   ].join("\n") },
 ];
+
+/**
+ * Earlier approved texts, by email number. At startup an email still holding exactly one of these
+ * (Seann hasn't edited it) is brought up to date; anything he changed is left alone.
+ */
+export const EARLIER_GET_SEEN_BODIES: Record<number, string[]> = {
+  2: [GET_SEEN_EMAILS[1].body.replace("[Video_Line]", "")], // Dec 1, before the video line
+};
 
 // ── Filling in the values ───────────────────────────────────────────────────
 /** Singular and plural wording for the starting industries ("pizzeria" / "pizzerias"). */
@@ -231,6 +248,7 @@ export function fillOutreachTokens(text: string, c: EmailContact): { text: strin
   const site = hasWebsite(c) ? "website refresh" : "sample website";
   const need = (label: string) => { missing.add(label); return `[[NEEDS ${label.toUpperCase()}]]`; };
   const out = text
+    .replace(/\[Video_Line\]/g, () => (VIDEO_LINE_ON ? `\n\n${VIDEO_LINE}` : ""))
     .replace(/\[Closing_Line\]/g, () => (r.sampleSiteUrl?.trim() ? CLOSING_SAMPLE_READY : CLOSING_NO_SAMPLE))
     .replace(/\[Site_Word\]/g, site)
     .replace(/\[Town\]/g, () => c.city?.trim() || need("town (contact's city)"))

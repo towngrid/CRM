@@ -1,9 +1,10 @@
 // Step 6a: the never-email list, unsubscribe links, and outreach settings.
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { and, asc, eq, like, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { db } from "../db";
 import { emailSequences, emailSuppressions, outreachSettings, users } from "@shared/schema";
 import { OUTREACH_STRATEGY, OUTREACH_TRACKS, PLACEHOLDER, startingStep } from "@shared/outreach";
+import { EARLIER_GET_SEEN_BODIES } from "@shared/outreachEmails";
 
 export type SuppressionReason = "unsubscribed" | "replied_stop" | "bounced" | "added_by_hand";
 
@@ -116,15 +117,19 @@ export async function seedTownGridSequences(): Promise<number> {
   if (added) console.log(`[Outreach] Added ${added} starting emails for the Get Seen and Ordering tracks.`);
 
   // Dec 1: the approved Get Seen wording replaces the Get Seen emails that still hold placeholder
-  // text. Emails Seann has already edited (no [[WRITE THIS]] left) are never overwritten.
+  // text or exactly an earlier approved version. Emails Seann has edited are never overwritten.
   let filled = 0;
   for (let n = 1; n <= 5; n++) {
     const step = startingStep("get_seen", n);
+    const earlier = (EARLIER_GET_SEEN_BODIES[n] ?? []).filter(b => b !== step.body);
     const rows = await db.update(emailSequences)
       .set({ subject: step.subject, body: step.body, daysAfterNoReply: step.daysAfterNoReply, updatedAt: new Date() })
       .where(and(
         eq(emailSequences.strategy, OUTREACH_STRATEGY), eq(emailSequences.sequenceTrack, "get_seen"),
-        eq(emailSequences.sequenceNumber, n), like(emailSequences.body, `%${PLACEHOLDER}%`),
+        eq(emailSequences.sequenceNumber, n),
+        earlier.length
+          ? or(like(emailSequences.body, `%${PLACEHOLDER}%`), inArray(emailSequences.body, earlier))
+          : like(emailSequences.body, `%${PLACEHOLDER}%`),
       )).returning({ id: emailSequences.id });
     filled += rows.length;
   }

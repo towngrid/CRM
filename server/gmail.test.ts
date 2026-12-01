@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 process.env.SESSION_SECRET ??= "test-session-secret";
-const { addressOf, bodies, buildMime, decryptToken, encryptToken, isBounce, GMAIL_SCOPES } = await import("./outreach/gmail");
+process.env.APP_URL ??= "https://crm-production-59a974cd.up.railway.app";
+const { addressOf, bodies, buildMime, decryptToken, encryptToken, isBounce, redirectUriFor, GMAIL_SCOPES } = await import("./outreach/gmail");
 
 const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64url");
 const decodeBody = (mime: string) => Buffer.from(mime.split("\r\n\r\n")[1].replace(/\r\n/g, ""), "base64").toString("utf8");
@@ -58,4 +59,10 @@ test("reading replies and spotting bounces", () => {
   assert.equal(isBounce(reply), false);
   assert.equal(isBounce({ id: "m2", threadId: "t1", payload: { headers: [{ name: "From", value: "Mail Delivery Subsystem <mailer-daemon@googlemail.com>" }] } }), true);
   assert.equal(isBounce({ id: "m3", threadId: "t1", payload: { headers: [{ name: "From", value: "x@y.example" }, { name: "X-Failed-Recipients", value: "gone@old.example" }] } }), true);
+});
+
+test("Google sends Seann back to the address he started from, and only to the CRM's own addresses", () => {
+  assert.equal(redirectUriFor("crm.towngrid.net"), "https://crm.towngrid.net/api/gmail/callback");
+  assert.equal(redirectUriFor("crm-production-59a974cd.up.railway.app"), "https://crm-production-59a974cd.up.railway.app/api/gmail/callback");
+  assert.equal(redirectUriFor("evil.example"), "https://crm-production-59a974cd.up.railway.app/api/gmail/callback");
 });

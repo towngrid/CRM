@@ -26,7 +26,15 @@ function clientConfig(): { id: string; secret: string } | null {
   const id = process.env.GMAIL_CLIENT_ID?.trim(), secret = process.env.GMAIL_CLIENT_SECRET?.trim();
   return id && secret ? { id, secret } : null;
 }
-const redirectUri = () => `${getAppUrl()}/api/gmail/callback`;
+// Google sends Seann back to the address he started from (the Railway address or crm.towngrid.net),
+// so his sign-in cookie is there. Both addresses must be listed as redirect URIs in Google Cloud.
+export const EXTRA_CRM_HOSTS = ["crm.towngrid.net"];
+export function redirectUriFor(host: string | undefined): string {
+  const main = getAppUrl();
+  const allowed = new Set([main ? new URL(main).host : "", ...EXTRA_CRM_HOSTS].filter(Boolean));
+  const h = (host ?? "").toLowerCase();
+  return allowed.has(h) ? `https://${h}/api/gmail/callback` : `${main}/api/gmail/callback`;
+}
 
 // ── Encryption of the refresh token (AES-256-GCM; key derived from SESSION_SECRET) ──
 function tokenKey(): Buffer {
@@ -322,9 +330,11 @@ export function registerGmailRoutes(app: Express, isAdmin: RequestHandler) {
     if (!cfg) return res.status(400).send("GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET aren't set in Railway yet.");
     if (!getAppUrl()) return res.status(400).send("The CRM's web address isn't known.");
     const state = randomBytes(24).toString("base64url");
+    const redirectUri = redirectUriFor(req.hostname);
     req.session.gmailState = state;
+    req.session.gmailRedirectUri = redirectUri;
     const q = new URLSearchParams({
-      client_id: cfg.id, redirect_uri: redirectUri(), response_type: "code", scope: GMAIL_SCOPES.join(" "),
+      client_id: cfg.id, redirect_uri: redirectUri, response_type: "code", scope: GMAIL_SCOPES.join(" "),
       access_type: "offline", prompt: "consent", include_granted_scopes: "true", state, hd: GMAIL_DOMAIN, login_hint: `seann@${GMAIL_DOMAIN}`,
     });
     req.session.save(() => res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${q}`));
@@ -335,12 +345,14 @@ export function registerGmailRoutes(app: Express, isAdmin: RequestHandler) {
     const back = (status: string) => res.redirect(`/settings?gmail=${encodeURIComponent(status)}#outreach`);
     try {
       const expected = req.session.gmailState;
+      const redirectUri = req.session.gmailRedirectUri ?? redirectUriFor(req.hostname);
       delete req.session.gmailState;
+      delete req.session.gmailRedirectUri;
       if (req.query.error) return back(req.query.error === "access_denied" ? "cancelled" : "failed");
       if (!expected || req.query.state !== expected || typeof req.query.code !== "string") return back("failed");
       const cfg = clientConfig();
       if (!cfg) return back("not-configured");
-      const t = await tokenRequest({ client_id: cfg.id, client_secret: cfg.secret, code: req.query.code, redirect_uri: redirectUri(), grant_type: "authorization_code" });
+      const t = await tokenRequest({ client_id: cfg.id, client_secret: cfg.secret, code: req.query.code, redirect_uri: redirectUri, grant_type: "authorization_code" });
       if (!t.refresh_token) return back("no-refresh-token");
       const granted = String(t.scope ?? "").split(" ");
       if (!GMAIL_SCOPES.every(s => granted.includes(s))) return back("missing-permission");

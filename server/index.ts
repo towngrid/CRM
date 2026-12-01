@@ -5,8 +5,6 @@ import { startEmailSequenceScheduler } from "./emailScheduler";
 import { startTaskReminderScheduler } from "./taskReminderScheduler";
 import { startCommissionScheduler } from "./commissionScheduler";
 import { startDailyReportScheduler } from "./dailyReportScheduler";
-import { startSalonResearchSynchronization } from "./salonResearch";
-import { startFullResearchScheduler } from "./fullResearchQueue";
 import { isOutreachSendingEnabled } from "./appConfig";
 
 const app = express();
@@ -56,8 +54,6 @@ app.use((req, res, next) => {
 
 (async () => {
   const server = await registerRoutes(app);
-  startSalonResearchSynchronization();
-  startFullResearchScheduler();
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;

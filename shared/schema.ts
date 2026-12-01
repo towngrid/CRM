@@ -55,7 +55,6 @@ export const contacts = pgTable("contacts", {
   zipCode: text("zip_code"),
   company: text("company"),
   jobTitle: text("job_title"),
-  usesSoftware: text("uses_software"), // ESyCRM leftover, no longer shown; kept so old data isn't dropped
   leadList: text("lead_list"), // get_seen, ordering (shared/leadTypes.ts)
   leadType: text("lead_type"), // shared/leadTypes.ts
   industryGroup: text("industry_group"), // shared/industries.ts, e.g. "Home services"
@@ -69,15 +68,12 @@ export const contacts = pgTable("contacts", {
   secondaryFirstName: text("secondary_first_name"),
   secondaryLastName: text("secondary_last_name"),
   leadSource: text("lead_source"), // Inbound, Outbound, Cold Call, Facebook Ad, Referral, Event, TownGrid Website Form, Google Search
-  currentSoftware: text("current_software"),
-  bookingSoftwareUrl: text("booking_software_url"),
   numberOfEmployees: integer("number_of_employees"),
   numberOfLocations: integer("number_of_locations"),
   painPoints: text("pain_points"),
   interestLevel: text("interest_level"), // Low, Medium, High
   notes: text("notes"),
   status: text("status").notNull().default("active"), // active, inactive, pipeline
-  businessType: text("business_type").default("salon"), // salon, mobile
   sequenceTrack: text("sequence_track"), // salon_no_software, salon_uses_competitor, mobile_no_software, mobile_uses_competitor - assigned when qualified
   lastContactDate: timestamp("last_contact_date"),
   archivedAt: timestamp("archived_at"),
@@ -359,78 +355,6 @@ export const leadDiscoveryConfig = pgTable("lead_discovery_config", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-// National Search Jobs — orchestrate 50-state searches
-export const nationalSearchJobs = pgTable("national_search_jobs", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").notNull().references(() => users.id, { onUpdate: "cascade" }),
-  status: text("status").notNull().default("pending"), // pending, running, completed, failed, cancelled
-  statesTotal: integer("states_total").notNull().default(50),
-  statesCompleted: integer("states_completed").notNull().default(0),
-  leadsFound: integer("leads_found").notNull().default(0),
-  errorMessage: text("error_message"),
-  // Targeted search fields — null means "all 50 states" (full national search)
-  targetStates: text("target_states"), // comma-separated state codes, e.g. "MA,MI,MN" — null = all 50
-  maxPerState: integer("max_per_state").notNull().default(3), // 1, 2, or 3 results per state
-  noSoftwareOnly: text("no_software_only").notNull().default("false"), // "true" = skip leads where usesSoftware=Yes
-  createdAt: timestamp("created_at").defaultNow(),
-  completedAt: timestamp("completed_at"),
-});
-
-// Lead Discovery Module
-export const leadDiscoveryJobs = pgTable("lead_discovery_jobs", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").notNull().references(() => users.id, { onUpdate: "cascade" }),
-  nationalJobId: varchar("national_job_id").references(() => nationalSearchJobs.id, { onDelete: "cascade" }),
-  state: text("state").notNull(), // e.g., "NY", "CA"
-  zipCodes: text("zip_codes").notNull(), // Comma-separated ZIP codes
-  searchEngines: text("search_engines").notNull().default("google,bing"), // Comma-separated: google, bing, yahoo
-  maxResultsPerZip: integer("max_results_per_zip").default(20),
-  status: text("status").notNull().default("pending"), // pending, running, completed, failed, cancelled
-  totalZipCodes: integer("total_zip_codes").default(0),
-  processedZipCodes: integer("processed_zip_codes").default(0),
-  totalBusinessesFound: integer("total_businesses_found").default(0),
-  duplicatesRemoved: integer("duplicates_removed").default(0),
-  errorMessage: text("error_message"),
-  startedAt: timestamp("started_at"),
-  completedAt: timestamp("completed_at"),
-  createdAt: timestamp("created_at").defaultNow(),
-});
-
-export const leadDiscoveryResults = pgTable("lead_discovery_results", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  jobId: varchar("job_id").notNull().references(() => leadDiscoveryJobs.id, { onDelete: "cascade" }),
-  userId: varchar("user_id").notNull().references(() => users.id, { onUpdate: "cascade" }),
-  // Core business info
-  firstName: text("first_name"),
-  lastName: text("last_name"),
-  email: text("email"),
-  phone: text("phone"),
-  address: text("address"),
-  company: text("company"),
-  jobTitle: text("job_title"),
-  // Software qualification
-  usesSoftware: text("uses_software"), // Yes, No, Unknown
-  currentSoftware: text("current_software"),
-  bookingSoftwareUrl: text("booking_software_url"),
-  // Website info
-  hasWebsite: text("has_website"), // Yes, No, Unknown
-  websiteUrl: text("website_url"),
-  contactRequestFormUrl: text("contact_request_form_url"),
-  // Source tracking
-  leadSource: text("lead_source"), // Google Search, Bing Search, etc.
-  notes: text("notes"),
-  // Discovery metadata
-  zipCode: text("zip_code"),
-  searchQuery: text("search_query"),
-  googleBusinessProfileUrl: text("google_business_profile_url"),
-  isDuplicate: text("is_duplicate").default("false"), // true, false
-  isImported: text("is_imported").default("false"), // true, false
-  importedContactId: varchar("imported_contact_id"),
-  crawlStatus: text("crawl_status").default("pending"), // pending, completed, failed
-  crawlError: text("crawl_error"),
-  createdAt: timestamp("created_at").defaultNow(),
-});
-
 // Uploaded salon-list enrichment batches. Rows remain separate from lead discovery
 // so fixed-list imports can be reviewed and resumed without changing legacy jobs.
 export const salonEnrichmentBatches = pgTable("salon_enrichment_batches", {
@@ -507,30 +431,6 @@ export const insertSerpUsageSchema = createInsertSchema(serpUsage).omit({
   createdAt: true,
 });
 
-// Separate from email sequence logs: these are copyable drafts for manually
-// submitted third-party forms, never an instruction to the email scheduler.
-export const salonFormOutreach = pgTable("salon_form_outreach", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").notNull().references(() => users.id, { onUpdate: "cascade" }),
-  salonRowId: varchar("salon_row_id").notNull().references(() => salonEnrichmentRows.id, { onDelete: "cascade" }).unique(),
-  strategy: text("strategy").notNull(),
-  sequenceTrack: text("sequence_track").notNull(),
-  sequenceId: varchar("sequence_id").notNull().references(() => emailSequences.id),
-  sequenceNumber: integer("sequence_number").notNull().default(1),
-  formUrl: text("form_url").notNull(),
-  subject: text("subject").notNull(),
-  body: text("body").notNull(),
-  status: text("status").notNull().default("due"), // due, scheduled, blocked, skipped, replied, opted_out, completed
-  dueAt: timestamp("due_at").notNull().defaultNow(),
-  actedAt: timestamp("acted_at"),
-  actedBy: varchar("acted_by").references(() => users.id, { onUpdate: "cascade" }),
-  note: text("note"),
-  submittedCount: integer("submitted_count").notNull().default(0),
-  history: jsonb("history").notNull().default(sql`'[]'::jsonb`),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
-}, table => [index("salon_form_outreach_user_due_idx").on(table.userId, table.dueAt)]);
-
 export const insertSerpCacheSchema = createInsertSchema(serpCache).omit({
   id: true,
   createdAt: true,
@@ -539,31 +439,6 @@ export const insertSerpCacheSchema = createInsertSchema(serpCache).omit({
 export const insertLeadDiscoveryConfigSchema = createInsertSchema(leadDiscoveryConfig).omit({
   id: true,
   updatedAt: true,
-});
-
-export const insertNationalSearchJobSchema = createInsertSchema(nationalSearchJobs).omit({
-  id: true,
-  userId: true,
-  createdAt: true,
-  completedAt: true,
-});
-
-export const insertLeadDiscoveryJobSchema = createInsertSchema(leadDiscoveryJobs).omit({
-  id: true,
-  userId: true,
-  nationalJobId: true,
-  startedAt: true,
-  completedAt: true,
-  createdAt: true,
-}).extend({
-  state: z.string().min(1, "State is required"),
-  zipCodes: z.string().min(1, "At least one ZIP code is required"),
-});
-
-export const insertLeadDiscoveryResultSchema = createInsertSchema(leadDiscoveryResults).omit({
-  id: true,
-  userId: true,
-  createdAt: true,
 });
 
 export const insertSalonEnrichmentBatchSchema = createInsertSchema(salonEnrichmentBatches).omit({
@@ -599,17 +474,10 @@ export type EmailSequenceLog = typeof emailSequenceLogs.$inferSelect;
 export type InsertEmailSequenceLog = z.infer<typeof insertEmailSequenceLogSchema>;
 export type InboxMessage = typeof inboxMessages.$inferSelect;
 export type InsertInboxMessage = z.infer<typeof insertInboxMessageSchema>;
-export type NationalSearchJob = typeof nationalSearchJobs.$inferSelect;
-export type InsertNationalSearchJob = z.infer<typeof insertNationalSearchJobSchema>;
-export type LeadDiscoveryJob = typeof leadDiscoveryJobs.$inferSelect;
-export type InsertLeadDiscoveryJob = z.infer<typeof insertLeadDiscoveryJobSchema>;
-export type LeadDiscoveryResult = typeof leadDiscoveryResults.$inferSelect;
-export type InsertLeadDiscoveryResult = z.infer<typeof insertLeadDiscoveryResultSchema>;
 export type SalonEnrichmentBatch = typeof salonEnrichmentBatches.$inferSelect;
 export type InsertSalonEnrichmentBatch = z.infer<typeof insertSalonEnrichmentBatchSchema>;
 export type SalonEnrichmentRow = typeof salonEnrichmentRows.$inferSelect;
 export type InsertSalonEnrichmentRow = z.infer<typeof insertSalonEnrichmentRowSchema>;
-export type SalonFormOutreach = typeof salonFormOutreach.$inferSelect;
 export type SerpUsage = typeof serpUsage.$inferSelect;
 export type InsertSerpUsage = z.infer<typeof insertSerpUsageSchema>;
 export type SerpCache = typeof serpCache.$inferSelect;

@@ -36,7 +36,6 @@ import { registerBusinessSearchRoutes } from "./businessSearch/routes";
 import { registerIndustryRoutes } from "./industryRoutes";
 import { registerResearchRoutes } from "./researchRoutes";
 import { registerOutreachRoutes } from "./outreach/routes";
-import { registerCleanupCheckRoute } from "./cleanupCheck";
 import { trackForContact, trackLabel as outreachTrackLabel } from "@shared/outreach";
 import { dashboardMetrics } from "@shared/dashboardMetrics";
 import { activityText, contactDisplayName } from "@shared/activityText";
@@ -176,7 +175,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerIndustryRoutes(app, isAuthenticated, isAdmin);
   registerResearchRoutes(app, isAuthenticated);
   registerOutreachRoutes(app, isAdmin);
-  registerCleanupCheckRoute(app, isAdmin);
 
   // Helper function to get user ID or null for admin (admin sees all data)
   const getUserIdForQuery = (user: any): string | null => {

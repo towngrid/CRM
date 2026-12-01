@@ -1,4 +1,6 @@
-import type { InsertSalonEnrichmentRow, LeadDiscoveryResult, SalonEnrichmentRow } from "@shared/schema";
+import type { InsertSalonEnrichmentRow, SalonEnrichmentRow } from "@shared/schema";
+// The old national-search results table was removed in Step 6c; rows of that shape no longer exist.
+type LeadDiscoveryResult = Record<string, any>;
 
 export const MAX_SALON_LIST_ROWS = 5000;
 export const MAX_SALON_LIST_JSON_BYTES = 2 * 1024 * 1024;

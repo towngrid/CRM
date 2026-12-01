@@ -27,11 +27,6 @@ import {
   type InsertDealTask,
   type InboxMessage,
   type InsertInboxMessage,
-  type NationalSearchJob,
-  type LeadDiscoveryJob,
-  type InsertLeadDiscoveryJob,
-  type LeadDiscoveryResult,
-  type InsertLeadDiscoveryResult,
   type SerpUsage,
   type SerpCache,
   type LeadDiscoveryConfig,
@@ -57,9 +52,6 @@ import {
   emailSequences,
   emailSequenceLogs,
   inboxMessages,
-  nationalSearchJobs,
-  leadDiscoveryJobs,
-  leadDiscoveryResults,
   serpUsage,
   serpCache,
   serpCallReservations,
@@ -327,31 +319,6 @@ export interface IStorage {
   getDealsWithUnreadReplies(userId: string | null): Promise<string[]>;
   markRepliesReadForDeal(dealId: string, userId: string | null): Promise<void>;
 
-  // National Search Jobs
-  createNationalSearchJob(userId: string, opts?: { targetStates?: string[]; maxPerState?: number; noSoftwareOnly?: boolean }): Promise<NationalSearchJob | null>;
-  getNationalSearchJob(id: string, userId: string | null): Promise<NationalSearchJob | undefined>;
-  getNationalSearchJobs(userId: string | null): Promise<NationalSearchJob[]>;
-  updateNationalSearchJob(id: string, updates: Partial<NationalSearchJob>): Promise<NationalSearchJob | undefined>;
-  /** Same as updateNationalSearchJob but silently skips the write if the current status is 'cancelled'. */
-  updateNationalSearchJobIfNotCancelled(id: string, updates: Partial<NationalSearchJob>): Promise<NationalSearchJob | undefined>;
-  getActiveNationalSearchJob(userId: string): Promise<NationalSearchJob | undefined>;
-  getNationalJobResults(nationalJobId: string, userId: string | null): Promise<Array<LeadDiscoveryResult & { state: string }>>;
-
-  // Lead Discovery
-  getLeadDiscoveryJobs(userId: string | null): Promise<LeadDiscoveryJob[]>;
-  getLeadDiscoveryJob(id: string, userId: string | null): Promise<LeadDiscoveryJob | undefined>;
-  createLeadDiscoveryJob(job: InsertLeadDiscoveryJob, userId: string, nationalJobId?: string): Promise<LeadDiscoveryJob>;
-  updateLeadDiscoveryJob(id: string, job: Partial<LeadDiscoveryJob>, userId: string | null): Promise<LeadDiscoveryJob | undefined>;
-  deleteLeadDiscoveryJob(id: string, userId: string | null): Promise<boolean>;
-  getLeadDiscoveryResults(jobId: string, userId: string | null): Promise<LeadDiscoveryResult[]>;
-  getAllLeadDiscoveryResults(userId: string | null): Promise<LeadDiscoveryResult[]>;
-  getLeadDiscoveryResultById(id: string): Promise<LeadDiscoveryResult | undefined>;
-  deleteLeadDiscoveryResult(id: string, userId: string | null): Promise<boolean>;
-  createLeadDiscoveryResult(result: InsertLeadDiscoveryResult, userId: string): Promise<LeadDiscoveryResult>;
-  bulkCreateLeadDiscoveryResults(results: InsertLeadDiscoveryResult[], userId: string): Promise<LeadDiscoveryResult[]>;
-  updateLeadDiscoveryResult(id: string, result: Partial<LeadDiscoveryResult>, userId: string | null): Promise<LeadDiscoveryResult | undefined>;
-  markResultsAsImported(resultIds: string[], contactIds: string[], userId: string | null): Promise<void>;
-
   // Uploaded salon enrichment
   getSalonEnrichmentBatches(userId: string | null): Promise<SalonEnrichmentBatch[]>;
   getContactOwnerNameRow(contactId: string, userId: string): Promise<SalonEnrichmentRow | undefined>;
@@ -410,7 +377,6 @@ export interface IStorage {
   getLeadDiscoveryConfig(configKey: string): Promise<LeadDiscoveryConfig | undefined>;
   getOrCreateLeadDiscoveryConfig(configKey: string): Promise<LeadDiscoveryConfig>;
   updateLeadDiscoveryConfig(configKey: string, updates: Partial<LeadDiscoveryConfig>): Promise<LeadDiscoveryConfig | undefined>;
-  getRunsToday(userId: string): Promise<number>;
   getSerpCallsInLastHour(): Promise<number>;
 }
 
@@ -560,10 +526,6 @@ export class DatabaseStorage implements IStorage {
 
     // Step 5: email_sequences — references users
     await db.delete(emailSequences).where(eq(emailSequences.userId, id));
-
-    // Step 6: lead discovery — references users (results cascade from jobs)
-    await db.delete(leadDiscoveryResults).where(eq(leadDiscoveryResults.userId, id));
-    await db.delete(leadDiscoveryJobs).where(eq(leadDiscoveryJobs.userId, id));
 
     // Step 6b: uploaded salon enrichment (rows reference both users and contacts)
     await db.delete(salonEnrichmentRows).where(eq(salonEnrichmentRows.userId, id));
@@ -1556,274 +1518,6 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(inboxMessages.contactId, deal.contactId), eq(inboxMessages.isRead, "false")));
   }
 
-  // National Search Job operations
-  /**
-   * Atomically creates a national search job — acquires a user-scoped advisory lock
-   * inside a transaction so concurrent requests are serialized and only one succeeds.
-   * Returns null if a job is already active (caller should respond 409).
-   */
-  async createNationalSearchJob(userId: string, opts?: { targetStates?: string[]; maxPerState?: number; noSoftwareOnly?: boolean }): Promise<NationalSearchJob | null> {
-    return await db.transaction(async (tx) => {
-      // Advisory lock scoped to this user — serializes concurrent create requests atomically.
-      // The lock is automatically released when the transaction ends.
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}))`);
-
-      // Now check for an existing active job — no race possible due to the lock
-      const [existing] = await tx
-        .select()
-        .from(nationalSearchJobs)
-        .where(and(
-          eq(nationalSearchJobs.userId, userId),
-          or(eq(nationalSearchJobs.status, "running"), eq(nationalSearchJobs.status, "pending")),
-        ))
-        .limit(1);
-
-      if (existing) return null; // caller returns 409
-
-      const targetStates = opts?.targetStates && opts.targetStates.length > 0
-        ? opts.targetStates.join(",")
-        : null;
-      const maxPerState = opts?.maxPerState ?? 3;
-      const noSoftwareOnly = opts?.noSoftwareOnly ? "true" : "false";
-      const statesTotal = opts?.targetStates && opts.targetStates.length > 0
-        ? opts.targetStates.length
-        : 50;
-
-      const [job] = await tx.insert(nationalSearchJobs).values({
-        userId,
-        targetStates,
-        maxPerState,
-        noSoftwareOnly,
-        statesTotal,
-      }).returning();
-      return job;
-    });
-  }
-
-  async getNationalSearchJob(id: string, userId: string | null): Promise<NationalSearchJob | undefined> {
-    const whereClause = userId === null
-      ? eq(nationalSearchJobs.id, id)
-      : and(eq(nationalSearchJobs.id, id), eq(nationalSearchJobs.userId, userId));
-    const [job] = await db.select().from(nationalSearchJobs).where(whereClause);
-    return job;
-  }
-
-  async getNationalSearchJobs(userId: string | null): Promise<NationalSearchJob[]> {
-    const whereClause = userId === null ? undefined : eq(nationalSearchJobs.userId, userId);
-    const query = db.select().from(nationalSearchJobs);
-    if (whereClause) return await query.where(whereClause).orderBy(desc(nationalSearchJobs.createdAt));
-    return await query.orderBy(desc(nationalSearchJobs.createdAt));
-  }
-
-  async updateNationalSearchJob(id: string, updates: Partial<NationalSearchJob>): Promise<NationalSearchJob | undefined> {
-    const [updated] = await db.update(nationalSearchJobs).set(updates).where(eq(nationalSearchJobs.id, id)).returning();
-    return updated;
-  }
-
-  async updateNationalSearchJobIfNotCancelled(id: string, updates: Partial<NationalSearchJob>): Promise<NationalSearchJob | undefined> {
-    // Atomic conditional update — only writes when status is NOT already 'cancelled'
-    const [updated] = await db
-      .update(nationalSearchJobs)
-      .set(updates)
-      .where(and(eq(nationalSearchJobs.id, id), ne(nationalSearchJobs.status, "cancelled")))
-      .returning();
-    return updated;
-  }
-
-  async getActiveNationalSearchJob(userId: string): Promise<NationalSearchJob | undefined> {
-    const [job] = await db
-      .select()
-      .from(nationalSearchJobs)
-      .where(and(
-        eq(nationalSearchJobs.userId, userId),
-        or(eq(nationalSearchJobs.status, "running"), eq(nationalSearchJobs.status, "pending")),
-      ))
-      .limit(1);
-    return job;
-  }
-
-  async getNationalJobResults(nationalJobId: string, userId: string | null): Promise<Array<LeadDiscoveryResult & { state: string }>> {
-    // Fetch all sub-jobs belonging to this national job
-    const subJobs = await db
-      .select()
-      .from(leadDiscoveryJobs)
-      .where(eq(leadDiscoveryJobs.nationalJobId, nationalJobId));
-
-    if (subJobs.length === 0) return [];
-
-    const subJobIds = subJobs.map(j => j.id);
-    const whereClause = userId === null
-      ? inArray(leadDiscoveryResults.jobId, subJobIds)
-      : and(inArray(leadDiscoveryResults.jobId, subJobIds), eq(leadDiscoveryResults.userId, userId));
-
-    const results = await db
-      .select()
-      .from(leadDiscoveryResults)
-      .where(whereClause)
-      .orderBy(leadDiscoveryResults.createdAt);
-
-    const jobStateMap = new Map(subJobs.map(j => [j.id, j.state]));
-    return results.map(r => ({ ...r, state: jobStateMap.get(r.jobId) || '' }));
-  }
-
-  // Lead Discovery operations
-  async getLeadDiscoveryJobs(userId: string | null): Promise<LeadDiscoveryJob[]> {
-    const whereClause = userId === null
-      ? undefined
-      : eq(leadDiscoveryJobs.userId, userId);
-
-    return await db
-      .select()
-      .from(leadDiscoveryJobs)
-      .where(whereClause)
-      .orderBy(desc(leadDiscoveryJobs.createdAt));
-  }
-
-  async getLeadDiscoveryJob(id: string, userId: string | null): Promise<LeadDiscoveryJob | undefined> {
-    const whereClause = userId === null
-      ? eq(leadDiscoveryJobs.id, id)
-      : and(eq(leadDiscoveryJobs.id, id), eq(leadDiscoveryJobs.userId, userId));
-
-    const [job] = await db
-      .select()
-      .from(leadDiscoveryJobs)
-      .where(whereClause);
-    return job;
-  }
-
-  async createLeadDiscoveryJob(job: InsertLeadDiscoveryJob, userId: string, nationalJobId?: string): Promise<LeadDiscoveryJob> {
-    const zipCodeList = job.zipCodes.split(',').map(z => z.trim()).filter(z => z);
-    const [newJob] = await db
-      .insert(leadDiscoveryJobs)
-      .values({
-        ...job,
-        userId,
-        totalZipCodes: zipCodeList.length,
-        ...(nationalJobId ? { nationalJobId } : {}),
-      })
-      .returning();
-    return newJob;
-  }
-
-  async updateLeadDiscoveryJob(id: string, job: Partial<LeadDiscoveryJob>, userId: string | null): Promise<LeadDiscoveryJob | undefined> {
-    const whereClause = userId === null
-      ? eq(leadDiscoveryJobs.id, id)
-      : and(eq(leadDiscoveryJobs.id, id), eq(leadDiscoveryJobs.userId, userId));
-
-    const [updated] = await db
-      .update(leadDiscoveryJobs)
-      .set(job)
-      .where(whereClause)
-      .returning();
-    return updated;
-  }
-
-  async deleteLeadDiscoveryJob(id: string, userId: string | null): Promise<boolean> {
-    const whereClause = userId === null
-      ? eq(leadDiscoveryJobs.id, id)
-      : and(eq(leadDiscoveryJobs.id, id), eq(leadDiscoveryJobs.userId, userId));
-
-    const result = await db
-      .delete(leadDiscoveryJobs)
-      .where(whereClause)
-      .returning();
-    return result.length > 0;
-  }
-
-  async getLeadDiscoveryResults(jobId: string, userId: string | null): Promise<LeadDiscoveryResult[]> {
-    const whereClause = userId === null
-      ? eq(leadDiscoveryResults.jobId, jobId)
-      : and(eq(leadDiscoveryResults.jobId, jobId), eq(leadDiscoveryResults.userId, userId));
-
-    return await db
-      .select()
-      .from(leadDiscoveryResults)
-      .where(whereClause)
-      .orderBy(desc(leadDiscoveryResults.createdAt));
-  }
-
-  async getAllLeadDiscoveryResults(userId: string | null): Promise<LeadDiscoveryResult[]> {
-    const whereClause = userId === null
-      ? undefined
-      : eq(leadDiscoveryResults.userId, userId);
-
-    const query = db.select().from(leadDiscoveryResults);
-    if (whereClause) {
-      return await query.where(whereClause).orderBy(desc(leadDiscoveryResults.createdAt));
-    }
-    return await query.orderBy(desc(leadDiscoveryResults.createdAt));
-  }
-
-  async getLeadDiscoveryResultById(id: string): Promise<LeadDiscoveryResult | undefined> {
-    const [result] = await db
-      .select()
-      .from(leadDiscoveryResults)
-      .where(eq(leadDiscoveryResults.id, id));
-    return result;
-  }
-
-  async deleteLeadDiscoveryResult(id: string, userId: string | null): Promise<boolean> {
-    const whereClause = userId === null
-      ? eq(leadDiscoveryResults.id, id)
-      : and(eq(leadDiscoveryResults.id, id), eq(leadDiscoveryResults.userId, userId));
-    
-    const deleted = await db
-      .delete(leadDiscoveryResults)
-      .where(whereClause)
-      .returning();
-    return deleted.length > 0;
-  }
-
-  async createLeadDiscoveryResult(result: InsertLeadDiscoveryResult, userId: string): Promise<LeadDiscoveryResult> {
-    const [newResult] = await db
-      .insert(leadDiscoveryResults)
-      .values({
-        ...result,
-        userId,
-      })
-      .returning();
-    return newResult;
-  }
-
-  async bulkCreateLeadDiscoveryResults(results: InsertLeadDiscoveryResult[], userId: string): Promise<LeadDiscoveryResult[]> {
-    if (results.length === 0) return [];
-    
-    const resultsWithUserId = results.map(r => ({ ...r, userId }));
-    return await db
-      .insert(leadDiscoveryResults)
-      .values(resultsWithUserId)
-      .returning();
-  }
-
-  async updateLeadDiscoveryResult(id: string, result: Partial<LeadDiscoveryResult>, userId: string | null): Promise<LeadDiscoveryResult | undefined> {
-    const whereClause = userId === null
-      ? eq(leadDiscoveryResults.id, id)
-      : and(eq(leadDiscoveryResults.id, id), eq(leadDiscoveryResults.userId, userId));
-
-    const [updated] = await db
-      .update(leadDiscoveryResults)
-      .set(result)
-      .where(whereClause)
-      .returning();
-    return updated;
-  }
-
-  async markResultsAsImported(resultIds: string[], contactIds: string[], userId: string | null): Promise<void> {
-    for (let i = 0; i < resultIds.length; i++) {
-      const whereClause = userId === null
-        ? eq(leadDiscoveryResults.id, resultIds[i])
-        : and(eq(leadDiscoveryResults.id, resultIds[i]), eq(leadDiscoveryResults.userId, userId));
-
-      await db
-        .update(leadDiscoveryResults)
-        .set({ 
-          isImported: "true",
-          importedContactId: contactIds[i]
-        })
-        .where(whereClause);
-    }
-  }
-
   // Uploaded salon enrichment
   async getSalonEnrichmentBatches(userId: string | null): Promise<SalonEnrichmentBatch[]> {
     const clauses = [sql`coalesce(${salonEnrichmentBatches.researchProgress}->>'purpose', '') <> ${CONTACT_OWNER_LOOKUP_PURPOSE}`];
@@ -2444,11 +2138,7 @@ export class DatabaseStorage implements IStorage {
       );
       if (rejection) return rejection;
     }
-    const discovered = await db.select().from(leadDiscoveryResults)
-      .where(eq(leadDiscoveryResults.importedContactId, contactId));
-    if (discovered.some(row => row.userId !== ownerId || directoryEligibility(row).blocked)) {
-      return "Source listing grooming suitability is unconfirmed or excluded";
-    }
+    // (Step 6c: the old national-search results table is gone; no contact can come from it any more.)
     return null;
   }
 
@@ -2674,14 +2364,10 @@ export class DatabaseStorage implements IStorage {
           city: row.city,
           state: row.state,
           zipCode: row.zipCode,
-          usesSoftware: row.usesSoftware || "Unknown",
-          currentSoftware: row.currentSoftware,
           hasWebsite: row.hasWebsite || "Unknown",
           websiteUrl: row.websiteUrl,
           contactRequestFormUrl: row.contactRequestFormUrl,
-          bookingSoftwareUrl: row.bookingUrl,
           leadSource: "Google Search",
-          businessType: "salon",
           sequenceTrack: row.audienceTrack || "directory_general",
           notes: JSON.stringify(contactNotes),
           lastContactDate: new Date(),
@@ -2872,20 +2558,6 @@ export class DatabaseStorage implements IStorage {
       .where(eq(leadDiscoveryConfig.configKey, configKey))
       .returning();
     return updated;
-  }
-
-  async getRunsToday(userId: string): Promise<number> {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    
-    const jobs = await db
-      .select()
-      .from(leadDiscoveryJobs)
-      .where(and(
-        eq(leadDiscoveryJobs.userId, userId),
-        gte(leadDiscoveryJobs.createdAt, today)
-      ));
-    return jobs.length;
   }
 
   // ─── Deal Tasks ───────────────────────────────────────────────────────────

@@ -17,7 +17,7 @@ import { storage } from "./storage";
 import { providerHourlyLimit, type SerpRequestPolicy } from "./serpRequestPolicy";
 import { readSerpProviderResponse } from "./serpProviderResponse";
 import { isResearchDirectoryRow, RESEARCH_READ_ONLY } from "./salonResearchPolicy";
-import { getSerpUsageStatus } from "./lead-discovery";
+import { getSerpUsageStatus } from "./serpUsage";
 import { ownerDiscoveryLocation, ownerInterviewDiscoveryText, prioritizeOwnerResults } from "./salonOwnerDiscovery";
 import { mentionsOwnerBusiness } from "@shared/salonOwnerDiscoveryRelevance";
 import { parseOwnerSearchResponse, readOwnerSearchCache, type OwnerSearchResult } from "./salonOwnerSearchResults";

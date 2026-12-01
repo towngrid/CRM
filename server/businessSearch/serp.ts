@@ -7,7 +7,7 @@ import { storage } from "../storage";
 import { businessSearches } from "@shared/schema";
 import { serpMonthYear, sharedSerpStopMessage } from "@shared/serpBudget";
 import { getSerpApiKey } from "../appConfig";
-import { getSerpUsageStatus } from "../lead-discovery";
+import { getSerpUsageStatus } from "../serpUsage";
 
 const CACHE_TAG = "business_search";
 const CACHE_DAYS = 30;

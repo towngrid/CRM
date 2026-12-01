@@ -13,7 +13,7 @@ import {
   estimateCredits, isZip, normalizePlace, townAndZip,
 } from "@shared/businessSearch";
 import { leadListLabel, leadTypeLabel } from "@shared/leadTypes";
-import { getSerpUsageStatus } from "../lead-discovery";
+import { getSerpUsageStatus } from "../serpUsage";
 import { createDealRecord } from "../dealCreation";
 import { getSerpApiKey } from "../appConfig";
 import { serpAccount } from "./serp";

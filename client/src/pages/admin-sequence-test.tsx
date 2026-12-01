@@ -93,7 +93,9 @@ export default function AdminSequenceTest() {
   // Auto-set track based on selected contact
   useEffect(() => {
     if (selectedContact) {
-      form.setValue("track", selectedContact.usesSoftware === "Yes" ? "uses_competitor" : "no_software");
+      // The contact "Uses Software" field was removed in Step 6c; this page gets rebuilt for
+      // Get Seen and Ordering once the email wording is written.
+      form.setValue("track", "no_software");
     }
   }, [selectedContact, form]);
 

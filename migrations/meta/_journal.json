@@ -64,6 +64,13 @@
       "when": 1796230889937,
       "tag": "0008_clients_checklist",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796251106913,
+      "tag": "0009_client_website_path",
+      "breakpoints": true
     }
   ]
 }

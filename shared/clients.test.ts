@@ -40,3 +40,34 @@ test("client day counts from day 1", () => {
   assert.equal(clientDay("2026-12-02T15:00:00", new Date("2026-12-02T20:00:00")), 1);
   assert.equal(clientDay("2026-12-02T15:00:00", new Date("2026-12-31T09:00:00")), 30);
 });
+
+test("Seann's Dec 2 list changes", async () => {
+  const { DEFAULT_CHECKLIST: L } = await import("./clients");
+  assert.match(L[0].title, /^Setup questionnaire done/);
+  assert.equal(L[0].who, "owner");
+  assert.equal(L.find(i => i.title.startsWith("Apple Maps"))?.who, "owner");
+  const fbCheck = L.findIndex(i => i.title.startsWith("Check: you're an admin on your Facebook Page"));
+  const connect = L.findIndex(i => i.title.startsWith("Instagram and Facebook connected on our Upload-Post"));
+  assert.ok(fbCheck >= 0 && connect === fbCheck + 1, "the owner's check comes right before the connect call");
+  assert.equal(L[connect].who, "both");
+  assert.match(L[connect].ownerStep ?? "", /never share passwords/);
+  assert.ok(L.some(i => i.title === "Every Google review answered the way you would"));
+  assert.equal(L.find(i => i.title.startsWith("Online payments (Stripe)"))?.planned, true);
+  assert.equal(L.find(i => i.title === "Request or booking form working")?.siteMode, "towngrid_site");
+  const keep = L.filter(i => i.siteMode === "keep_site").map(i => i.title);
+  assert.equal(keep.length, 3);
+  assert.ok(keep[0].includes("never their password"));
+});
+
+test("website path: items for the other path don't count; done or noted ones stay after a switch", async () => {
+  const { onCurrentPath, keepAfterSwitch, nextUp: next } = await import("./clients");
+  assert.equal(onCurrentPath(null, "keep_site"), true);
+  assert.equal(onCurrentPath("towngrid_site", "towngrid_site"), true);
+  assert.equal(onCurrentPath("towngrid_site", "keep_site"), false);
+  assert.equal(keepAfterSwitch({ status: "todo" }), false);
+  assert.equal(keepAfterSwitch({ status: "done" }), true);
+  assert.equal(keepAfterSwitch({ status: "todo", proofNote: "domain bought" }), true);
+  const n = next([{ id: "a", title: "Connect FB/IG", who: "both", status: "todo", sortOrder: 0 }]);
+  assert.equal(n.owner?.id, "a");
+  assert.equal(n.towngrid?.id, "a");
+});

@@ -737,6 +737,7 @@ export const checklistItems = pgTable("checklist_items", {
   planned: boolean("planned").notNull().default(false),
   active: boolean("active").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
+  siteMode: text("site_mode"), // null = every client; towngrid_site / keep_site = only clients on that website path
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 export type ChecklistItem = typeof checklistItems.$inferSelect;
@@ -749,6 +750,7 @@ export const clients = pgTable("clients", {
   dealId: varchar("deal_id").references(() => deals.id, { onDelete: "set null" }),
   startedAt: timestamp("started_at").defaultNow().notNull(),
   status: text("status").notNull().default("active"), // active, paused, ended
+  websiteMode: text("website_mode").notNull().default("towngrid_site"), // towngrid_site, keep_site (Seann, Dec 2)
   endedAt: timestamp("ended_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

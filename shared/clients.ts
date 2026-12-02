@@ -2,7 +2,12 @@
 // The master checklist is edited in Settings → 30-day checklist; each client gets its own copy
 // when its deal moves to Won. "Planned" items stay hidden until they're offered.
 
-export type ChecklistWho = "towngrid" | "owner";
+export type ChecklistWho = "towngrid" | "owner" | "both";
+/** Which website path a client is on (Seann, Dec 2): a TownGrid-built site, or keep their own site. */
+export type WebsiteMode = "towngrid_site" | "keep_site";
+
+export const WHO_LABELS: Record<ChecklistWho, string> = { towngrid: "TownGrid", owner: "Owner", both: "Owner + TownGrid" };
+export const WEBSITE_MODE_LABELS: Record<WebsiteMode, string> = { towngrid_site: "TownGrid site", keep_site: "Keep their site" };
 export type ChecklistStatus = "todo" | "waiting_owner" | "done" | "skipped";
 export type ClientStatus = "active" | "paused" | "ended";
 
@@ -26,15 +31,20 @@ export interface ChecklistTemplateItem {
   /** For owner items: what the small step is, in plain words. */
   ownerStep?: string;
   planned?: boolean;
+  /** Only for clients on this website path; leave out for every client. */
+  siteMode?: WebsiteMode;
 }
 
 /** The starting list: Seann's checklist (Dec 2) plus the additions he approved the same day. */
 export const DEFAULT_CHECKLIST: readonly ChecklistTemplateItem[] = [
   // Getting set up
+  { section: "Getting set up", title: "Setup questionnaire done (brand guide: services, towns, customers, voice, words to avoid)", who: "owner", ownerStep: "Fill in the setup questionnaire" },
   { section: "Getting set up", title: "TownGrid added as a Manager on the Google profile", who: "owner", ownerStep: "Accept the manager invite from Google (one tap in an email)" },
   { section: "Getting set up", title: "Who owns each account written down (all in the business's name)", who: "towngrid" },
   { section: "Getting set up", title: "Photos collected: at least 10 photos and a few short videos", who: "owner", ownerStep: "Send photos and short videos from your phone" },
-  { section: "Getting set up", title: "Owner editing login set up", who: "towngrid" },
+  { section: "Getting set up", title: "Check: you're an admin on your Facebook Page, and your Instagram is a business account", who: "owner", ownerStep: "Check both before the onboarding call" },
+  { section: "Getting set up", title: "Instagram and Facebook connected on our Upload-Post connect page (done together on the onboarding call, about 15 min)", who: "both", ownerStep: "The owner logs in themselves on the call; never share passwords" },
+  { section: "Getting set up", title: "Owner editing login set up", who: "towngrid", siteMode: "towngrid_site" },
   // Found on Google
   { section: "Found on Google", title: "Google Business Profile claimed and verified", who: "owner", ownerStep: "Google verifies the owner by video, phone or postcard; the owner types any code into Google themselves (never sends it to anyone)" },
   { section: "Found on Google", title: "Name, address, phone and hours correct", who: "towngrid" },
@@ -52,13 +62,20 @@ export const DEFAULT_CHECKLIST: readonly ChecklistTemplateItem[] = [
   { section: "Found everywhere else", title: "Business name reserved on TikTok (in the business's name), and on Instagram or Facebook if missing", who: "towngrid" },
   { section: "Found everywhere else", title: "Wrong addresses, old phone numbers and \"closed\" flags cleaned up", who: "towngrid" },
   // Your website
-  { section: "Your website", title: "Live on your own domain (domain in the business's name)", who: "towngrid" },
-  { section: "Your website", title: "Tap-to-call, and a Call, Book or Order button on every page", who: "towngrid" },
-  { section: "Your website", title: "Answers to what customers call about: services, areas served, hours, prices or free estimates", who: "towngrid" },
-  { section: "Your website", title: "Privacy policy, refund policy and contact page (standard template, not legal advice)", who: "towngrid" },
-  { section: "Your website", title: "Google Search Console set up (Google told the new site exists)", who: "towngrid" },
+  // Your website: TownGrid site path
+  { section: "Your website", title: "Live on your own domain (domain in the business's name)", who: "towngrid", siteMode: "towngrid_site" },
+  { section: "Your website", title: "Tap-to-call, and a Call, Book or Order button on every page", who: "towngrid", siteMode: "towngrid_site" },
+  { section: "Your website", title: "Answers to what customers call about: services, areas served, hours, prices or free estimates", who: "towngrid", siteMode: "towngrid_site" },
+  { section: "Your website", title: "Request or booking form working", who: "towngrid", siteMode: "towngrid_site" },
+  { section: "Your website", title: "Online payments (Stripe) set up", who: "towngrid", siteMode: "towngrid_site", planned: true },
+  { section: "Your website", title: "Privacy policy, refund policy and contact page (standard template, not legal advice)", who: "towngrid", siteMode: "towngrid_site" },
+  { section: "Your website", title: "Google Search Console set up (Google told the new site exists)", who: "towngrid", siteMode: "towngrid_site" },
+  // Your website: keep-their-site path (decided Dec 1, see the FAQ)
+  { section: "Your website", title: "Added as editor or blog writer on their site (never their password)", who: "owner", ownerStep: "Add TownGrid as an editor or blog writer on your site", siteMode: "keep_site" },
+  { section: "Your website", title: "Website check-up done (hours, phone, buttons, menu)", who: "towngrid", siteMode: "keep_site" },
+  { section: "Your website", title: "Google's Website, Book and Order buttons point to the right pages of their site", who: "towngrid", siteMode: "keep_site" },
   // Your reputation
-  { section: "Your reputation", title: "Every Google review answered in your voice", who: "towngrid" },
+  { section: "Your reputation", title: "Every Google review answered the way you would", who: "towngrid" },
   { section: "Your reputation", title: "Counter card: \"Review us on Google\" and \"Follow us on Instagram\"", who: "towngrid", planned: true },
   { section: "Your reputation", title: "Review link you can text a customer after a job", who: "towngrid", planned: true },
   // Looking professional
@@ -87,9 +104,19 @@ export interface NextItem { id: string; title: string; who: string; status: stri
 export function nextUp<T extends NextItem>(items: readonly T[]): { towngrid: T | null; owner: T | null } {
   const open = [...items].filter(i => i.status === "todo" || i.status === "waiting_owner").sort((a, b) => a.sortOrder - b.sortOrder);
   return {
-    towngrid: open.find(i => i.who === "towngrid") ?? null,
-    owner: open.find(i => i.who === "owner") ?? null,
+    towngrid: open.find(i => i.who === "towngrid" || i.who === "both") ?? null,
+    owner: open.find(i => i.who === "owner" || i.who === "both") ?? null,
   };
+}
+
+/** An item belongs to the client's current path when it's for every client or for that path. */
+export function onCurrentPath(itemSiteMode: string | null | undefined, clientMode: string): boolean {
+  return !itemSiteMode || itemSiteMode === clientMode;
+}
+
+/** When a client switches paths, an old-path item stays (marked) only if it was done or has a note. */
+export function keepAfterSwitch(item: { status: string; proofNote?: string | null; proofUrl?: string | null }): boolean {
+  return item.status === "done" || !!item.proofNote?.trim() || !!item.proofUrl?.trim();
 }
 
 /** Day N of the first 30 (day 1 = the start date). */

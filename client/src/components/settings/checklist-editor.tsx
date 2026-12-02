@@ -12,7 +12,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import type { ChecklistItem } from "@shared/schema";
 
-type Row = { id?: string; section: string; title: string; who: "towngrid" | "owner"; ownerStep: string; planned: boolean; active: boolean };
+type Row = { id?: string; section: string; title: string; who: "towngrid" | "owner" | "both"; ownerStep: string; planned: boolean; active: boolean; siteMode: "towngrid_site" | "keep_site" | null };
 
 function errorText(error: unknown): string {
   const raw = String((error as Error)?.message ?? error).replace(/^\d{3}:\s*/, "");
@@ -25,8 +25,9 @@ export function ChecklistEditor() {
   const [rows, setRows] = useState<Row[]>([]);
   useEffect(() => {
     if (data) setRows(data.filter(r => r.active).map(r => ({
-      id: r.id, section: r.section, title: r.title, who: r.who === "owner" ? "owner" : "towngrid",
+      id: r.id, section: r.section, title: r.title, who: r.who === "owner" || r.who === "both" ? r.who : "towngrid",
       ownerStep: r.ownerStep ?? "", planned: r.planned, active: r.active,
+      siteMode: r.siteMode === "towngrid_site" || r.siteMode === "keep_site" ? r.siteMode : null,
     })));
   }, [data]);
 
@@ -52,21 +53,26 @@ export function ChecklistEditor() {
         <CardDescription>
           The list every new client gets when its deal moves to Won. Existing clients keep their own copy.
           Tick "Planned" to hide an item until it's offered. "Owner" items are the small steps the owner does; describe the step in plain words.
+          The path column limits an item to clients getting a TownGrid site or keeping their own site.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
         {rows.map((r, i) => (
-          <div key={r.id ?? `new-${i}`} className="grid gap-2 rounded-md border p-2 md:grid-cols-[140px_1fr_110px_auto]">
+          <div key={r.id ?? `new-${i}`} className="grid gap-2 rounded-md border p-2 md:grid-cols-[140px_1fr_130px_150px_auto]">
             <Input className="h-8" value={r.section} onChange={e => set(i, { section: e.target.value })} aria-label="Section" />
             <div className="space-y-1">
               <Input className="h-8" value={r.title} onChange={e => set(i, { title: e.target.value })} aria-label="Item" />
-              {r.who === "owner" && (
+              {r.who !== "towngrid" && (
                 <Input className="h-8 text-xs" placeholder="The owner's small step, e.g. accept Google's manager invite" value={r.ownerStep} onChange={e => set(i, { ownerStep: e.target.value })} aria-label="Owner's step" />
               )}
             </div>
             <Select value={r.who} onValueChange={v => set(i, { who: v as Row["who"] })}>
               <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="towngrid">TownGrid</SelectItem><SelectItem value="owner">Owner</SelectItem></SelectContent>
+              <SelectContent><SelectItem value="towngrid">TownGrid</SelectItem><SelectItem value="owner">Owner</SelectItem><SelectItem value="both">Owner + TownGrid</SelectItem></SelectContent>
+            </Select>
+            <Select value={r.siteMode ?? "all"} onValueChange={v => set(i, { siteMode: v === "all" ? null : v as Row["siteMode"] })}>
+              <SelectTrigger className="h-8" aria-label="Website path"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="all">Every client</SelectItem><SelectItem value="towngrid_site">TownGrid site only</SelectItem><SelectItem value="keep_site">Keep their site only</SelectItem></SelectContent>
             </Select>
             <div className="flex items-center gap-1">
               <label className="flex items-center gap-1 text-xs"><Checkbox checked={r.planned} onCheckedChange={v => set(i, { planned: v === true })} />Planned</label>
@@ -77,7 +83,7 @@ export function ChecklistEditor() {
           </div>
         ))}
         <div className="flex gap-2 pt-2">
-          <Button variant="outline" size="sm" onClick={() => setRows([...rows, { section: rows[rows.length - 1]?.section ?? "Getting set up", title: "", who: "towngrid", ownerStep: "", planned: false, active: true }])}><Plus className="mr-1 h-4 w-4" />Add an item</Button>
+          <Button variant="outline" size="sm" onClick={() => setRows([...rows, { section: rows[rows.length - 1]?.section ?? "Getting set up", title: "", who: "towngrid", ownerStep: "", planned: false, active: true, siteMode: null }])}><Plus className="mr-1 h-4 w-4" />Add an item</Button>
           <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending || rows.some(r => !r.title.trim() || !r.section.trim())} data-testid="button-save-checklist">Save checklist</Button>
         </div>
       </CardContent>

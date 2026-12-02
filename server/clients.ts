@@ -1,11 +1,14 @@
 // Step 7a: clients and their 30-day checklist (docs/STEP-7-CLIENTS-SPEC.md).
 // A deal moving to Won creates the client (storage.updateDeal calls ensureClientForDeal).
+// Website path (Seann, Dec 2): each client is on "TownGrid site" (default) or "Keep their site";
+// list items can belong to one path. Switching paths swaps the items; old-path items that were done
+// or have a note stay visible, marked, and don't count toward progress.
 import type { Express, RequestHandler } from "express";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "./db";
-import { checklistItems, clientChecklist, clients, contacts, deals, users } from "@shared/schema";
-import { DEFAULT_CHECKLIST, checklistProgress, clientDay, nextUp } from "@shared/clients";
+import { checklistItems, clientChecklist, clients, contacts, deals, users, type ClientChecklistRow } from "@shared/schema";
+import { DEFAULT_CHECKLIST, checklistProgress, clientDay, keepAfterSwitch, nextUp, onCurrentPath } from "@shared/clients";
 
 /** Fills the master checklist the first time (only when it's empty). */
 export async function seedChecklist(): Promise<void> {
@@ -13,9 +16,40 @@ export async function seedChecklist(): Promise<void> {
   if (existing.length) return;
   await db.insert(checklistItems).values(DEFAULT_CHECKLIST.map((item, i) => ({
     section: item.section, title: item.title, who: item.who, ownerStep: item.ownerStep ?? null,
-    planned: !!item.planned, active: true, sortOrder: i,
+    planned: !!item.planned, active: true, sortOrder: i * 10, siteMode: item.siteMode ?? null,
   })));
   console.log(`[Clients] Added the ${DEFAULT_CHECKLIST.length}-item 30-day checklist.`);
+}
+
+/**
+ * Seann's Dec 2 feedback, applied once to a list that was seeded before it (skipped when the
+ * questionnaire item already exists). Items are matched by their exact starting title, so anything
+ * Seann already reworded is left alone.
+ */
+export async function upgradeChecklistDec2(): Promise<void> {
+  const QUESTIONNAIRE = DEFAULT_CHECKLIST[0].title;
+  const rows = await db.select().from(checklistItems).orderBy(asc(checklistItems.sortOrder));
+  if (!rows.length || rows.some(r => r.title === QUESTIONNAIRE)) return;
+  await db.transaction(async tx => {
+    // Room between items, then place each Dec 2 item by its position in the new default list.
+    const byTitle = new Map(rows.map(r => [r.title, r]));
+    for (const r of rows) await tx.update(checklistItems).set({ sortOrder: r.sortOrder * 10 + 1000 }).where(eq(checklistItems.id, r.id));
+    let added = 0;
+    for (const [i, item] of DEFAULT_CHECKLIST.entries()) {
+      const oldTitle = item.title === "Every Google review answered the way you would" ? "Every Google review answered in your voice" : item.title;
+      const existing = byTitle.get(oldTitle);
+      if (existing) {
+        await tx.update(checklistItems).set({ title: item.title, siteMode: item.siteMode ?? null, sortOrder: i * 10 }).where(eq(checklistItems.id, existing.id));
+      } else {
+        await tx.insert(checklistItems).values({
+          section: item.section, title: item.title, who: item.who, ownerStep: item.ownerStep ?? null,
+          planned: !!item.planned, active: true, sortOrder: i * 10, siteMode: item.siteMode ?? null,
+        });
+        added++;
+      }
+    }
+  });
+  console.log("[Clients] 30-day checklist updated with Seann's Dec 2 changes.");
 }
 
 /** Creates the client and its checklist copy for a won deal (does nothing if the business is already a client). */
@@ -27,11 +61,11 @@ export async function ensureClientForDeal(dealId: string): Promise<string | null
     if (existing) return existing.id;
     const [client] = await tx.insert(clients).values({
       userId: deal.userId, contactId: deal.contactId!, dealId: deal.id, startedAt: deal.wonDate ?? new Date(),
-    }).onConflictDoNothing({ target: clients.contactId }).returning({ id: clients.id });
+    }).onConflictDoNothing({ target: clients.contactId }).returning({ id: clients.id, websiteMode: clients.websiteMode });
     if (!client) return null;
-    const template = await tx.select().from(checklistItems)
+    const template = (await tx.select().from(checklistItems)
       .where(and(eq(checklistItems.active, true), eq(checklistItems.planned, false)))
-      .orderBy(asc(checklistItems.sortOrder));
+      .orderBy(asc(checklistItems.sortOrder))).filter(t => onCurrentPath(t.siteMode, client.websiteMode));
     if (template.length) {
       await tx.insert(clientChecklist).values(template.map(t => ({
         clientId: client.id, templateId: t.id, section: t.section, title: t.title, who: t.who,
@@ -51,6 +85,17 @@ export async function backfillClients(): Promise<void> {
   for (const d of won) await ensureClientForDeal(d.id).catch(err => console.error("[Clients] backfill failed:", err));
 }
 
+/** A client's items with their path, marked when they belong to a previous website path. */
+type PathItem = ClientChecklistRow & { siteMode: string | null; previousPath: boolean };
+async function itemsWithPath(clientIds: string[], modes: Map<string, string>): Promise<PathItem[]> {
+  if (!clientIds.length) return [];
+  const rows = await db.select({ item: clientChecklist, siteMode: checklistItems.siteMode }).from(clientChecklist)
+    .leftJoin(checklistItems, eq(checklistItems.id, clientChecklist.templateId))
+    .where(inArray(clientChecklist.clientId, clientIds))
+    .orderBy(asc(clientChecklist.sortOrder));
+  return rows.map(r => ({ ...r.item, siteMode: r.siteMode ?? null, previousPath: !onCurrentPath(r.siteMode, modes.get(r.item.clientId) ?? "towngrid_site") }));
+}
+
 // ── Routes ──────────────────────────────────────────────────────────────────
 async function scopeFor(req: any): Promise<{ userId: string; admin: boolean }> {
   const userId = req.user.claims.sub as string;
@@ -64,6 +109,8 @@ async function loadClient(id: string, scope: { userId: string; admin: boolean })
   return c;
 }
 
+const WHO = z.enum(["towngrid", "owner", "both"]);
+
 const itemPatch = z.object({
   status: z.enum(["todo", "waiting_owner", "done", "skipped"]).optional(),
   proofNote: z.string().max(2000).nullable().optional(),
@@ -75,16 +122,17 @@ const templateInput = z.array(z.object({
   id: z.string().optional(),
   section: z.string().trim().min(1).max(80),
   title: z.string().trim().min(1).max(300),
-  who: z.enum(["towngrid", "owner"]),
+  who: WHO,
   ownerStep: z.string().trim().max(300).nullable().optional(),
   planned: z.boolean(),
   active: z.boolean(),
+  siteMode: z.enum(["towngrid_site", "keep_site"]).nullable().optional(),
 })).max(200);
 
 export function registerClientRoutes(app: Express, isAuthenticated: RequestHandler, isAdmin: RequestHandler) {
-  seedChecklist().then(backfillClients).catch(err => console.error("[Clients] startup failed:", err));
+  seedChecklist().then(upgradeChecklistDec2).then(backfillClients).catch(err => console.error("[Clients] startup failed:", err));
 
-  // List: one row per client with progress and what's next.
+  // List: one row per client with progress and what's next (current website path only).
   app.get("/api/clients", isAuthenticated, async (req: any, res) => {
     const scope = await scopeFor(req);
     const rows = await db.select({ client: clients, contact: contacts, deal: deals }).from(clients)
@@ -92,10 +140,10 @@ export function registerClientRoutes(app: Express, isAuthenticated: RequestHandl
       .leftJoin(deals, eq(deals.id, clients.dealId))
       .where(scope.admin ? undefined : eq(clients.userId, scope.userId))
       .orderBy(desc(clients.startedAt));
-    const ids = rows.map(r => r.client.id);
-    const items = ids.length ? await db.select().from(clientChecklist).where(inArray(clientChecklist.clientId, ids)) : [];
+    const modes = new Map(rows.map(r => [r.client.id, r.client.websiteMode]));
+    const items = await itemsWithPath(rows.map(r => r.client.id), modes);
     res.json(rows.map(({ client, contact, deal }) => {
-      const mine = items.filter(i => i.clientId === client.id);
+      const mine = items.filter(i => i.clientId === client.id && !i.previousPath);
       const next = nextUp(mine);
       return {
         ...client,
@@ -116,24 +164,50 @@ export function registerClientRoutes(app: Express, isAuthenticated: RequestHandl
     if (!client) return res.status(404).json({ message: "Client not found" });
     const [contact] = await db.select().from(contacts).where(eq(contacts.id, client.contactId));
     const [deal] = client.dealId ? await db.select().from(deals).where(eq(deals.id, client.dealId)) : [];
-    const items = await db.select().from(clientChecklist).where(eq(clientChecklist.clientId, client.id)).orderBy(asc(clientChecklist.sortOrder));
-    const next = nextUp(items);
+    const items = await itemsWithPath([client.id], new Map([[client.id, client.websiteMode]]));
+    const current = items.filter(i => !i.previousPath);
+    const next = nextUp(current);
     res.json({
       client, contact, deal: deal ?? null, items,
-      day: clientDay(client.startedAt), progress: checklistProgress(items),
+      day: clientDay(client.startedAt), progress: checklistProgress(current),
       nextTowngridId: next.towngrid?.id ?? null, nextOwnerId: next.owner?.id ?? null,
     });
   });
 
-  // Pause, re-activate or end a client.
+  // Pause, re-activate or end a client, or switch its website path.
   app.patch("/api/clients/:id", isAuthenticated, async (req: any, res) => {
     const client = await loadClient(req.params.id, await scopeFor(req));
     if (!client) return res.status(404).json({ message: "Client not found" });
-    const parsed = z.object({ status: z.enum(["active", "paused", "ended"]) }).safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ message: "Pick Active, Paused or Ended." });
-    const [updated] = await db.update(clients).set({
-      status: parsed.data.status, endedAt: parsed.data.status === "ended" ? new Date() : null,
-    }).where(eq(clients.id, client.id)).returning();
+    const parsed = z.object({
+      status: z.enum(["active", "paused", "ended"]).optional(),
+      websiteMode: z.enum(["towngrid_site", "keep_site"]).optional(),
+    }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: "Check the values." });
+    const { status, websiteMode } = parsed.data;
+
+    await db.transaction(async tx => {
+      if (status) await tx.update(clients).set({ status, endedAt: status === "ended" ? new Date() : null }).where(eq(clients.id, client.id));
+      if (websiteMode && websiteMode !== client.websiteMode) {
+        await tx.update(clients).set({ websiteMode }).where(eq(clients.id, client.id));
+        const rows = await tx.select({ item: clientChecklist, siteMode: checklistItems.siteMode }).from(clientChecklist)
+          .leftJoin(checklistItems, eq(checklistItems.id, clientChecklist.templateId))
+          .where(eq(clientChecklist.clientId, client.id));
+        // Old-path items: untouched ones go; done ones or ones with a note stay, marked "previous website path".
+        const drop = rows.filter(r => !onCurrentPath(r.siteMode, websiteMode) && !keepAfterSwitch(r.item)).map(r => r.item.id);
+        if (drop.length) await tx.delete(clientChecklist).where(inArray(clientChecklist.id, drop));
+        // New-path items the client doesn't have yet.
+        const have = new Set(rows.map(r => r.item.templateId).filter(Boolean));
+        const add = (await tx.select().from(checklistItems)
+          .where(and(eq(checklistItems.active, true), eq(checklistItems.planned, false), eq(checklistItems.siteMode, websiteMode))))
+          .filter(t => !have.has(t.id));
+        if (add.length) {
+          await tx.insert(clientChecklist).values(add.map(t => ({
+            clientId: client.id, templateId: t.id, section: t.section, title: t.title, who: t.who, ownerStep: t.ownerStep, sortOrder: t.sortOrder,
+          })));
+        }
+      }
+    });
+    const [updated] = await db.select().from(clients).where(eq(clients.id, client.id));
     res.json(updated);
   });
 
@@ -157,7 +231,7 @@ export function registerClientRoutes(app: Express, isAuthenticated: RequestHandl
   app.post("/api/clients/:id/items", isAuthenticated, async (req: any, res) => {
     const client = await loadClient(req.params.id, await scopeFor(req));
     if (!client) return res.status(404).json({ message: "Client not found" });
-    const parsed = z.object({ title: z.string().trim().min(1).max(300), who: z.enum(["towngrid", "owner"]) }).safeParse(req.body);
+    const parsed = z.object({ title: z.string().trim().min(1).max(300), who: WHO }).safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: "Type the item first." });
     const last = await db.select({ s: clientChecklist.sortOrder }).from(clientChecklist)
       .where(eq(clientChecklist.clientId, client.id)).orderBy(desc(clientChecklist.sortOrder)).limit(1);
@@ -181,7 +255,10 @@ export function registerClientRoutes(app: Express, isAuthenticated: RequestHandl
     await db.transaction(async tx => {
       const keep = new Set<string>();
       for (const [i, item] of parsed.data.entries()) {
-        const values = { section: item.section, title: item.title, who: item.who, ownerStep: item.ownerStep || null, planned: item.planned, active: item.active, sortOrder: i };
+        const values = {
+          section: item.section, title: item.title, who: item.who, ownerStep: item.ownerStep || null,
+          planned: item.planned, active: item.active, sortOrder: i * 10, siteMode: item.siteMode ?? null,
+        };
         if (item.id) {
           const [u] = await tx.update(checklistItems).set(values).where(eq(checklistItems.id, item.id)).returning({ id: checklistItems.id });
           if (u) { keep.add(u.id); continue; }

@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { ArrowLeft, CheckCircle2, Circle, Clock, MinusCircle, Plus, UserRound, Building2 } from "lucide-react";
-import { CHECKLIST_STATUS_LABELS, CLIENT_STATUS_LABELS, type ChecklistStatus, type ClientStatus } from "@shared/clients";
+import { CHECKLIST_STATUS_LABELS, CLIENT_STATUS_LABELS, WEBSITE_MODE_LABELS, type ChecklistStatus, type ClientStatus, type WebsiteMode } from "@shared/clients";
 import type { ClientChecklistRow } from "@shared/schema";
 
 type ClientRow = {
@@ -21,10 +21,10 @@ type ClientRow = {
 };
 
 type ClientDetail = {
-  client: { id: string; status: ClientStatus; startedAt: string; dealId: string | null };
+  client: { id: string; status: ClientStatus; startedAt: string; dealId: string | null; websiteMode: WebsiteMode };
   contact: { id: string; company: string | null; firstName: string | null; lastName: string | null; city: string | null; email: string | null; phone: string | null };
   deal: { id: string; plan: string | null } | null;
-  items: ClientChecklistRow[];
+  items: (ClientChecklistRow & { previousPath: boolean })[];
   day: number; progress: { done: number; total: number; percent: number };
   nextTowngridId: string | null; nextOwnerId: string | null;
 };
@@ -42,6 +42,7 @@ const STATUS_ICON: Record<ChecklistStatus, JSX.Element> = {
 };
 
 function WhoBadge({ who }: { who: string }) {
+  if (who === "both") return <Badge variant="outline" className="gap-1 text-xs"><UserRound className="h-3 w-3" />Owner + TownGrid</Badge>;
   return who === "owner"
     ? <Badge variant="outline" className="gap-1 text-xs"><UserRound className="h-3 w-3" />Owner</Badge>
     : <Badge variant="secondary" className="gap-1 text-xs"><Building2 className="h-3 w-3" />TownGrid</Badge>;
@@ -107,7 +108,7 @@ function ClientPage({ id }: { id: string }) {
   const { toast } = useToast();
   const { data, isLoading } = useQuery<ClientDetail>({ queryKey: [`/api/clients/${id}`] });
   const [newItem, setNewItem] = useState("");
-  const [newWho, setNewWho] = useState<"towngrid" | "owner">("towngrid");
+  const [newWho, setNewWho] = useState<"towngrid" | "owner" | "both">("towngrid");
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: [`/api/clients/${id}`] });
     queryClient.invalidateQueries({ queryKey: ["/api/clients"] });
@@ -119,7 +120,7 @@ function ClientPage({ id }: { id: string }) {
     onError: e => toast({ title: "Not saved", description: errorText(e), variant: "destructive" }),
   });
   const setStatus = useMutation({
-    mutationFn: async (status: ClientStatus) => (await apiRequest("PATCH", `/api/clients/${id}`, { status })).json(),
+    mutationFn: async (patch: { status?: ClientStatus; websiteMode?: WebsiteMode }) => (await apiRequest("PATCH", `/api/clients/${id}`, patch)).json(),
     onSuccess: refresh,
     onError: e => toast({ title: "Not saved", description: errorText(e), variant: "destructive" }),
   });
@@ -153,9 +154,16 @@ function ClientPage({ id }: { id: string }) {
             {contact.phone && <span className="text-muted-foreground">{contact.phone}</span>}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-muted-foreground">Website</span>
+          <Select value={client.websiteMode} onValueChange={v => setStatus.mutate({ websiteMode: v as WebsiteMode })}>
+            <SelectTrigger className="h-8 w-40" data-testid="select-website-mode"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {(Object.keys(WEBSITE_MODE_LABELS) as WebsiteMode[]).map(m => <SelectItem key={m} value={m}>{WEBSITE_MODE_LABELS[m]}</SelectItem>)}
+            </SelectContent>
+          </Select>
           <span className="text-sm text-muted-foreground">Status</span>
-          <Select value={client.status} onValueChange={v => setStatus.mutate(v as ClientStatus)}>
+          <Select value={client.status} onValueChange={v => setStatus.mutate({ status: v as ClientStatus })}>
             <SelectTrigger className="h-8 w-32" data-testid="select-client-status"><SelectValue /></SelectTrigger>
             <SelectContent>
               {(Object.keys(CLIENT_STATUS_LABELS) as ClientStatus[]).map(s => <SelectItem key={s} value={s}>{CLIENT_STATUS_LABELS[s]}</SelectItem>)}
@@ -184,7 +192,7 @@ function ClientPage({ id }: { id: string }) {
       <Card>
         <CardHeader>
           <CardTitle>30-day checklist</CardTitle>
-          <CardDescription>Tick items off as they're done. Add a note or a proof link (a screenshot or page) so the monthly report can show the work.</CardDescription>
+          <CardDescription>Tick items off as they're done. Add a note or a proof link (a screenshot or page) so the monthly report can show the work. The website items follow the Website switch above (TownGrid site or Keep their site).</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           {sections.map(section => (
@@ -199,9 +207,9 @@ function ClientPage({ id }: { id: string }) {
           ))}
           <div className="flex flex-wrap items-center gap-2 border-t pt-4">
             <Input className="h-8 max-w-md" placeholder="Add an item just for this client" value={newItem} onChange={e => setNewItem(e.target.value)} />
-            <Select value={newWho} onValueChange={v => setNewWho(v as "towngrid" | "owner")}>
+            <Select value={newWho} onValueChange={v => setNewWho(v as "towngrid" | "owner" | "both")}>
               <SelectTrigger className="h-8 w-32"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="towngrid">TownGrid</SelectItem><SelectItem value="owner">Owner</SelectItem></SelectContent>
+              <SelectContent><SelectItem value="towngrid">TownGrid</SelectItem><SelectItem value="owner">Owner</SelectItem><SelectItem value="both">Owner + TownGrid</SelectItem></SelectContent>
             </Select>
             <Button size="sm" variant="outline" onClick={() => addItem.mutate()} disabled={!newItem.trim() || addItem.isPending}><Plus className="mr-1 h-4 w-4" />Add</Button>
           </div>
@@ -211,7 +219,7 @@ function ClientPage({ id }: { id: string }) {
   );
 }
 
-function ChecklistRow({ item, onChange }: { item: ClientChecklistRow; onChange: (patch: Record<string, unknown>) => void }) {
+function ChecklistRow({ item, onChange }: { item: ClientChecklistRow & { previousPath: boolean }; onChange: (patch: Record<string, unknown>) => void }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(item.proofNote ?? "");
   const [url, setUrl] = useState(item.proofUrl ?? "");
@@ -220,7 +228,9 @@ function ChecklistRow({ item, onChange }: { item: ClientChecklistRow; onChange: 
     <li className="px-3 py-2" data-testid={`checklist-item-${item.id}`}>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" aria-label="Mark done" onClick={() => onChange({ status: status === "done" ? "todo" : "done" })}>{STATUS_ICON[status]}</button>
-        <span className={`min-w-0 flex-1 text-sm ${status === "done" ? "text-muted-foreground line-through" : ""} ${status === "skipped" ? "text-muted-foreground" : ""}`}>{item.title}</span>
+        <span className={`min-w-0 flex-1 text-sm ${status === "done" ? "text-muted-foreground line-through" : ""} ${status === "skipped" || item.previousPath ? "text-muted-foreground" : ""}`}>
+          {item.title}{item.previousPath && <span className="ml-1 text-xs italic">(previous website path, not counted)</span>}
+        </span>
         <WhoBadge who={item.who} />
         <Select value={status} onValueChange={v => onChange({ status: v })}>
           <SelectTrigger className="h-7 w-40 text-xs"><SelectValue /></SelectTrigger>
@@ -230,7 +240,7 @@ function ChecklistRow({ item, onChange }: { item: ClientChecklistRow; onChange: 
         </Select>
         <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setOpen(!open)}>{open ? "Close" : item.proofNote || item.proofUrl ? "Note ✓" : "Note"}</Button>
       </div>
-      {item.who === "owner" && item.ownerStep && <p className="ml-6 text-xs text-muted-foreground">{item.ownerStep}</p>}
+      {item.who !== "towngrid" && item.ownerStep && <p className="ml-6 text-xs text-muted-foreground">{item.ownerStep}</p>}
       {item.doneAt && <p className="ml-6 text-xs text-muted-foreground">Done {new Date(item.doneAt).toLocaleDateString()}</p>}
       {open && (
         <div className="ml-6 mt-2 grid gap-2 md:grid-cols-[1fr_1fr_auto]">

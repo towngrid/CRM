@@ -12,6 +12,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { contacts, emailSequenceLogs, gmailConnection, inboxMessages, type GmailConnection } from "@shared/schema";
 import { bouncePauseReason, isStopReply, outreachFooter } from "@shared/outreach";
+import { redactCodes } from "@shared/redactCodes";
 import { getAdminAlertEmails, getAppUrl } from "../appConfig";
 import { storage } from "../storage";
 import { sendReplyNotificationEmail } from "../sendgrid";
@@ -278,7 +279,9 @@ async function handleMessage(msg: GmailMessage, log: LogRow | null, conn: GmailC
 
   const inserted = await db.insert(inboxMessages).values({
     userId: ownerId, contactId: contact?.id ?? null, emailSequenceLogId: log?.id ?? null,
-    from: bounce ? `Bounce: ${from}` : from, subject, bodyText: text || msg.snippet || "", bodyHtml: html || null, isRead: "false",
+    // Verification codes are hidden before anything is saved (Seann, Dec 2).
+    from: bounce ? `Bounce: ${from}` : from, subject: redactCodes(subject),
+    bodyText: redactCodes(text || msg.snippet || ""), bodyHtml: html ? redactCodes(html) : null, isRead: "false",
     receivedAt: new Date(Number((msg as any).internalDate) || Date.now()), gmailMessageId: msg.id, gmailThreadId: msg.threadId,
   }).onConflictDoNothing({ target: inboxMessages.gmailMessageId }).returning({ id: inboxMessages.id });
   if (!inserted.length) return false;

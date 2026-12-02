@@ -68,6 +68,7 @@ For every client, one list of their online accounts:
   - **Listings:** which ones exist
 
   It uses the same Google profile check Business Search already runs: about 3 SerpAPI credits per client. Most of the "before" may already be saved from when the business was found.
+- **Google's own numbers as the "before" (Seann, Dec 2).** Once TownGrid is a Manager on the profile, save Google's past months of **calls, direction requests and website clicks** from the profile's performance figures as the day-1 "before". Then later months compare against the owner's real history, not a guess. These figures come through the profile with the owner's manager invite, not from scraping.
 - **Day 30 snapshot** (then monthly): the same checks again.
 - **A before-and-after card on the client page,** for example:
   - "Google profile: unclaimed → claimed"
@@ -79,13 +80,16 @@ For every client, one list of their online accounts:
 ### 7d. The owner's to-do list, one item at a time, with a coach's voice
 - **Only the owner's items**, handed out **one at a time** in a sensible order.
 - **The tone is a friendly coach** who's proud of them (Seann, Dec 2):
-  - **When asking:** "Quick one when you have 2 minutes: Google is going to call or text you a code to confirm you own the profile. When it comes in, just send it my way. That's it!"
-  - **When it's done:** "Look at you! Your Google profile is officially yours now. That's a big one. Most businesses around here never get to it."
-  - **Every few steps, the progress so far:** "You're 9 of 12 into your first month. Your business looks better online than it has in years."
-- **Keeping it genuine:**
+  - **When asking:** "Quick one when you have 2 minutes: Google is going to send you a code to confirm you own your profile. When it arrives, type it into Google yourself. That's it! (Never send that code to anyone, including me.)"
+  - **When it's done:** "Look at you! Your Google profile is officially yours now. That's a big one."
+  - **Every few steps, the progress so far:** "You're 9 of 12 into your first month. Since you started, your Google profile went from unclaimed to claimed and all 10 recent reviews have an answer."
+- **Keeping it genuine (Seann, Dec 2):**
   - the wording varies, so it never sounds canned
-  - the praise is always tied to a real thing they did
-  - no exaggerated claims about results
+  - **praise uses only facts from this client's before-and-after card or a local check** (for example the Glen Cove findings). No general comparisons like "most businesses never do this".
+  - no claims about results
+- **Verification codes (Seann, Dec 2):**
+  - Owners never text or email a verification code to TownGrid; they always enter codes themselves.
+  - Anything that looks like a code in a logged text or email is hidden before it's saved: "[code hidden]". This applies to the CRM Inbox too.
 - **The coach messages** are a library Seann approves and edits in Settings, like the cold emails.
 
 ### 7e. Photo collection
@@ -99,7 +103,8 @@ For every client, one list of their online accounts:
 ### 7f. Everything in one timeline
 Every nudge, reply, text, call, email and checklist change on the client page, with who did it: Seann, the owner, or the assistant. This is also what an AI assistant reads to know where a client stands.
 
-### 7g. The safe door for an AI assistant, with responsibility earned step by step
+### 7g. The safe door for an AI assistant: ON HOLD (Seann, Dec 2)
+**Held until the AI-ASSISTANT-PLAN is written.** The choice of assistant and its trust levels will come from that plan. The notes below are only a starting point for it.
 - **The assistant gets its own key** that Seann can switch off at any time. It never gets Seann's login, the database or any password.
 - **The rules live in the CRM**, so any assistant (Grok, OpenAI, Claude) has to follow them:
   - one ask at a time per owner
@@ -162,6 +167,6 @@ For TownGrid:
 - It's the source of real numbers for the monthly report, such as "Your site appeared in 1,240 Google searches this month (up from 310)". Only measured facts, never promises.
 
 ## Suggested order
-7a (client page and checklist) → 7b (accounts) → 7c (before-and-after) → 7d (owner to-do coach) → 7f (timeline) → 7g level 0–1 (assistant door) → 7e (photos).
+7a (client page and checklist) → 7b (accounts) → 7c (before-and-after) → 7d (owner to-do coach) → 7f (timeline) → 7e (photos) → 7g (assistant door, held until the AI-ASSISTANT-PLAN). Order changed by Seann, Dec 2.
 
 Quo texting and the assistant sign-up come after SEAP approval and the Quo registration.

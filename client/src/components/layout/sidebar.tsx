@@ -25,6 +25,7 @@ import {
   FlaskConical,
   ChevronLeft,
   ChevronRight,
+  Award,
 } from "lucide-react";
 
 const navigation = [
@@ -32,6 +33,7 @@ const navigation = [
   { name: "Business Search", href: "/search",              icon: Search },
   { name: "Contacts",        href: "/contacts",           icon: Users },
   { name: "Pipeline",        href: "/deals",              icon: Handshake },
+  { name: "Clients",         href: "/clients",            icon: Award },
   { name: "Tasks",           href: "/tasks",              icon: CheckSquare },
   { name: "Outreach",        href: "/email-sequences",     icon: Mail },
   { name: "Inbox",           href: "/inbox",              icon: InboxIcon },
@@ -92,7 +94,7 @@ export default function Sidebar() {
       <nav className="flex-1 p-2 space-y-1 overflow-y-auto" data-testid="navigation">
         {navigation.map((item) => {
           const Icon = item.icon;
-          const isActive = location === item.href;
+          const isActive = location === item.href || (item.href === "/clients" && location.startsWith("/clients/"));
 
           const linkEl = (
             <Link
@@ -133,7 +135,7 @@ export default function Sidebar() {
             {collapsed && <div className="pt-2 border-t border-border mx-1" />}
             {adminNavigation.map((item) => {
               const Icon = item.icon;
-              const isActive = location === item.href;
+              const isActive = location === item.href || (item.href === "/clients" && location.startsWith("/clients/"));
 
               const linkEl = (
                 <Link

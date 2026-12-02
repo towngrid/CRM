@@ -10,6 +10,7 @@ import Landing from "@/pages/landing";
 import Dashboard from "@/pages/dashboard";
 import Contacts from "@/pages/contacts";
 import Deals from "@/pages/deals";
+import ClientsPage from "@/pages/clients";
 import Tasks from "@/pages/tasks";
 import Reports from "@/pages/reports";
 import Commissions from "@/pages/commissions";
@@ -90,6 +91,8 @@ function Router() {
           <Route path="/contacts" component={Contacts} />
           <Route path="/deal/:id" component={DealWorkspace} />
           <Route path="/deals" component={Deals} />
+          <Route path="/clients" component={ClientsPage} />
+          <Route path="/clients/:id" component={ClientsPage} />
           <Route path="/tasks" component={Tasks} />
           <Route path="/email-sequences" component={EmailSequences} />
           <Route path="/inbox" component={Inbox} />

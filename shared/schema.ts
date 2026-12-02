@@ -725,3 +725,50 @@ export const gmailConnection = pgTable("gmail_connection", {
   testThreadIds: jsonb("test_thread_ids").$type<string[]>().notNull().default([]), // test emails to Seann's own addresses
 });
 export type GmailConnection = typeof gmailConnection.$inferSelect;
+
+// Step 7a: clients and their first 30 days (docs/STEP-7-CLIENTS-SPEC.md).
+// The master 30-day checklist, edited in Settings. Planned items stay hidden until offered.
+export const checklistItems = pgTable("checklist_items", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  section: text("section").notNull(),
+  title: text("title").notNull(),
+  who: text("who").notNull().default("towngrid"), // towngrid, owner
+  ownerStep: text("owner_step"), // owner items: the small step, in plain words
+  planned: boolean("planned").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+export type ChecklistItem = typeof checklistItems.$inferSelect;
+
+// One row per business TownGrid wins; created when its deal moves to Won.
+export const clients = pgTable("clients", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onUpdate: "cascade" }),
+  contactId: varchar("contact_id").notNull().references(() => contacts.id).unique(),
+  dealId: varchar("deal_id").references(() => deals.id, { onDelete: "set null" }),
+  startedAt: timestamp("started_at").defaultNow().notNull(),
+  status: text("status").notNull().default("active"), // active, paused, ended
+  endedAt: timestamp("ended_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+export type Client = typeof clients.$inferSelect;
+
+// Each client's own copy of the checklist.
+export const clientChecklist = pgTable("client_checklist", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  clientId: varchar("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+  templateId: varchar("template_id"), // the master item it came from (null for items added by hand)
+  section: text("section").notNull(),
+  title: text("title").notNull(),
+  who: text("who").notNull().default("towngrid"),
+  ownerStep: text("owner_step"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  status: text("status").notNull().default("todo"), // todo, waiting_owner, done, skipped
+  doneAt: timestamp("done_at"),
+  doneBy: varchar("done_by"),
+  proofNote: text("proof_note"),
+  proofUrl: text("proof_url"),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, table => [index("client_checklist_client_idx").on(table.clientId)]);
+export type ClientChecklistRow = typeof clientChecklist.$inferSelect;

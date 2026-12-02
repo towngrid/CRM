@@ -1,4 +1,5 @@
 // From Replit Auth and Database blueprints
+import { ensureClientForDeal } from "./clients";
 import { stageLabel } from "@shared/dealStages";
 import { trackForContact, trackLabel } from "@shared/outreach";
 import { ownerNameResearch } from "@shared/research";
@@ -867,7 +868,9 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createDeal(insertDeal: InsertDeal, userId: string): Promise<Deal> {
-    return createDealRecord(db, insertDeal, userId);
+    const deal = await createDealRecord(db, insertDeal, userId);
+    if (deal.stage === "won") await ensureClientForDeal(deal.id).catch(err => console.error("[Clients] Could not create the client:", err));
+    return deal;
   }
 
   async updateDeal(id: string, updateData: Partial<InsertDeal>, userId: string | null): Promise<Deal | undefined> {
@@ -900,7 +903,12 @@ export class DatabaseStorage implements IStorage {
       .set(dealUpdateData)
       .where(whereClause)
       .returning();
-    
+
+    // Step 7a: a won deal makes the business a client, with its own 30-day checklist.
+    if (updated && updated.stage === "won") {
+      await ensureClientForDeal(updated.id).catch(err => console.error("[Clients] Could not create the client:", err));
+    }
+
     // Create activity if stage changed (use the deal's actual userId for activity)
     if (updateData.stage && updateData.stage !== existing.stage) {
       await this.createActivity({

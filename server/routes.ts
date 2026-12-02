@@ -37,6 +37,7 @@ import { registerIndustryRoutes } from "./industryRoutes";
 import { registerResearchRoutes } from "./researchRoutes";
 import { registerOutreachRoutes } from "./outreach/routes";
 import { registerClientRoutes } from "./clients";
+import { registerTestCustomerRoutes, testBusinessEmail } from "./testCustomer";
 import { getConnection as getGmailConnection, rememberTestThread, sendThroughGmail, testRecipientAllowed } from "./outreach/gmail";
 import { getOutreachSettings, unsubscribeUrl } from "./outreach/safety";
 import { outreachFooter } from "@shared/outreach";
@@ -197,6 +198,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerResearchRoutes(app, isAuthenticated);
   registerOutreachRoutes(app, isAdmin);
   registerClientRoutes(app, isAuthenticated, isAdmin);
+  registerTestCustomerRoutes(app, isAdmin);
 
   // Helper function to get user ID or null for admin (admin sees all data)
   const getUserIdForQuery = (user: any): string | null => {
@@ -2570,8 +2572,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const adminUserId = req.user.claims.sub;
       const adminUser = await storage.getUser(adminUserId);
       if (!adminUser) return res.status(404).json({ message: "Admin user not found" });
-      if (!testRecipientAllowed(toEmail, adminUser)) {
-        return res.status(400).json({ message: `Test emails go only to your own addresses: ${[...new Set([...getAdminAlertEmails(), adminUser.email, adminUser.workEmail].filter(Boolean))].join(", ")}.` });
+      // Also allowed: the test business's own email (Seann's personal address, typed in Settings).
+      const testEmail = await testBusinessEmail(adminUserId);
+      if (!testRecipientAllowed(toEmail, adminUser) && toEmail.trim().toLowerCase() !== testEmail) {
+        return res.status(400).json({ message: `Test emails go only to your own addresses: ${[...new Set([...getAdminAlertEmails(), adminUser.email, adminUser.workEmail, testEmail].filter(Boolean))].join(", ")}.` });
       }
       if (!(await getGmailConnection())) {
         return res.status(400).json({ message: "Connect Gmail first (Settings → Outreach)." });

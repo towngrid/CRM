@@ -751,6 +751,7 @@ export const clients = pgTable("clients", {
   startedAt: timestamp("started_at").defaultNow().notNull(),
   status: text("status").notNull().default("active"), // active, paused, ended
   websiteMode: text("website_mode").notNull().default("towngrid_site"), // towngrid_site, keep_site (Seann, Dec 2)
+  techProfile: jsonb("tech_profile"), // Setup questionnaire: your tech (Dec 3; shared/techProfile.ts). Never passwords.
   endedAt: timestamp("ended_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

@@ -13,15 +13,18 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { ArrowLeft, CheckCircle2, Circle, Clock, MinusCircle, Plus, UserRound, Building2 } from "lucide-react";
 import { CHECKLIST_STATUS_LABELS, CLIENT_STATUS_LABELS, WEBSITE_MODE_LABELS, type ChecklistStatus, type ClientStatus, type WebsiteMode } from "@shared/clients";
 import type { ClientChecklistRow } from "@shared/schema";
+import type { TechProfile } from "@shared/techProfile";
+import { AccessWarning, ClientNeedsCard, TechProfileCard } from "@/components/clients/tech-profile-card";
 
 type ClientRow = {
   id: string; business: string; city: string | null; industryType: string | null; plan: string | null;
   status: ClientStatus; day: number; progress: { done: number; total: number; percent: number };
   waitingOnOwner: number; nextTowngrid: string | null; nextOwner: string | null; startedAt: string;
+  accessFlags: number; techDone: boolean;
 };
 
 type ClientDetail = {
-  client: { id: string; status: ClientStatus; startedAt: string; dealId: string | null; websiteMode: WebsiteMode };
+  client: { id: string; status: ClientStatus; startedAt: string; dealId: string | null; websiteMode: WebsiteMode; techProfile: TechProfile | null };
   contact: { id: string; company: string | null; firstName: string | null; lastName: string | null; city: string | null; email: string | null; phone: string | null };
   deal: { id: string; plan: string | null } | null;
   items: (ClientChecklistRow & { previousPath: boolean })[];
@@ -80,6 +83,8 @@ function ClientList() {
                       <span className="font-semibold">{r.business}</span>
                       {r.status !== "active" && <Badge variant="outline">{CLIENT_STATUS_LABELS[r.status]}</Badge>}
                       {r.waitingOnOwner > 0 && <Badge variant="outline" className="text-amber-700">{r.waitingOnOwner} waiting on owner</Badge>}
+                      {r.accessFlags > 0 && <Badge variant="outline" className="text-amber-700">Access to sort out</Badge>}
+                      {!r.techDone && <Badge variant="outline" className="text-muted-foreground">Tech questionnaire not filled in</Badge>}
                     </div>
                     <p className="text-sm text-muted-foreground">
                       {[r.industryType, r.city, r.plan].filter(Boolean).join(" · ")}{r.status === "active" && ` · Day ${r.day}`}
@@ -100,6 +105,7 @@ function ClientList() {
           ))}
         </div>
       )}
+      {rows.length > 0 && <ClientNeedsCard />}
     </div>
   );
 }
@@ -189,6 +195,8 @@ function ClientPage({ id }: { id: string }) {
         </CardContent></Card>
       </div>
 
+      <AccessWarning profile={client.techProfile} />
+
       <Card>
         <CardHeader>
           <CardTitle>30-day checklist</CardTitle>
@@ -215,6 +223,8 @@ function ClientPage({ id }: { id: string }) {
           </div>
         </CardContent>
       </Card>
+
+      <TechProfileCard key={client.techProfile?.updatedAt ?? "none"} clientId={client.id} profile={client.techProfile} />
     </div>
   );
 }

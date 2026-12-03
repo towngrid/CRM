@@ -9,6 +9,8 @@ import { z } from "zod";
 import { db } from "./db";
 import { checklistItems, clientChecklist, clients, contacts, deals, users, type ClientChecklistRow } from "@shared/schema";
 import { DEFAULT_CHECKLIST, checklistProgress, clientDay, keepAfterSwitch, nextUp, onCurrentPath } from "@shared/clients";
+import { accessFlags, cleanTechAnswers, clientNeeds, type TechProfile } from "@shared/techProfile";
+import { redactCodes } from "@shared/redactCodes";
 
 /** Fills the master checklist the first time (only when it's empty). */
 export async function seedChecklist(): Promise<void> {
@@ -152,6 +154,8 @@ export function registerClientRoutes(app: Express, isAuthenticated: RequestHandl
         day: clientDay(client.startedAt),
         progress: checklistProgress(mine),
         waitingOnOwner: mine.filter(i => i.status === "waiting_owner").length,
+        accessFlags: accessFlags(client.techProfile as TechProfile | null).length,
+        techDone: !!client.techProfile,
         nextTowngrid: next.towngrid?.title ?? null,
         nextOwner: next.owner?.title ?? null,
       };
@@ -240,6 +244,44 @@ export function registerClientRoutes(app: Express, isAuthenticated: RequestHandl
       sortOrder: (last[0]?.s ?? 0) + 1,
     }).returning();
     res.json(row);
+  });
+
+  // Setup questionnaire: your tech (Dec 3). Only known questions and allowed choices are kept;
+  // code-like numbers are hidden from the free-text answers. Never passwords.
+  app.put("/api/clients/:id/tech", isAuthenticated, async (req: any, res) => {
+    const scope = await scopeFor(req);
+    const client = await loadClient(req.params.id, scope);
+    if (!client) return res.status(404).json({ message: "Client not found" });
+    const raw = (req.body?.answers && typeof req.body.answers === "object") ? req.body.answers : {};
+    const answers = cleanTechAnswers(raw);
+    for (const k of ["headache", "wish"]) if (typeof answers[k] === "string") answers[k] = redactCodes(answers[k] as string);
+    const other = typeof req.body?.aiToolsOther === "string" ? redactCodes(req.body.aiToolsOther.trim().slice(0, 100)) : "";
+    const profile: TechProfile = {
+      answers, ...(other && Array.isArray(answers.aiTools) && answers.aiTools.includes("Other") ? { aiToolsOther: other } : {}),
+      updatedAt: new Date().toISOString(), updatedBy: scope.userId,
+    };
+    const [updated] = await db.update(clients).set({ techProfile: profile }).where(eq(clients.id, client.id)).returning();
+    res.json(updated);
+  });
+
+  // "Client needs": answers to 15 and 16 from every client, newest first, for the monthly review.
+  app.get("/api/client-needs", isAuthenticated, async (req: any, res) => {
+    const scope = await scopeFor(req);
+    const rows = await db.select({ client: clients, contact: contacts }).from(clients)
+      .innerJoin(contacts, eq(contacts.id, clients.contactId))
+      .where(scope.admin ? undefined : eq(clients.userId, scope.userId));
+    const needs = rows.map(({ client, contact }) => {
+      const profile = client.techProfile as TechProfile | null;
+      return {
+        clientId: client.id,
+        business: contact.company || [contact.firstName, contact.lastName].filter(Boolean).join(" ") || "(no name)",
+        status: client.status,
+        answeredAt: profile?.updatedAt ?? null,
+        ...clientNeeds(profile),
+      };
+    }).filter(n => n.headache || n.wish)
+      .sort((a, b) => String(b.answeredAt ?? "").localeCompare(String(a.answeredAt ?? "")));
+    res.json(needs);
   });
 
   // The master checklist (Settings).

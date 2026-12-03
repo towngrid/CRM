@@ -54,6 +54,17 @@ export function TechProfileCard({ clientId, profile }: { clientId: string; profi
     onError: e => toast({ title: "Not saved", description: errorText(e), variant: "destructive" }),
   });
 
+  const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
+  const makeLink = useMutation({
+    mutationFn: async () => (await apiRequest("POST", `/api/clients/${clientId}/questionnaire-link`)).json() as Promise<{ url: string; expiresAt: string }>,
+    onSuccess: async r => {
+      setLink(r);
+      try { await navigator.clipboard.writeText(r.url); toast({ title: "Link copied", description: "Paste it into an email or text to the owner." }); }
+      catch { toast({ title: "Link ready", description: "Copy it from the box below." }); }
+    },
+    onError: e => toast({ title: "No link made", description: errorText(e), variant: "destructive" }),
+  });
+
   const sections = Array.from(new Set(TECH_QUESTIONS.map(q => q.section)));
   const set = (key: string, v: string | string[]) => setAnswers({ ...answers, [key]: v });
   const toggle = (key: string, option: string) => {
@@ -67,11 +78,24 @@ export function TechProfileCard({ clientId, profile }: { clientId: string; profi
         <div>
           <CardTitle>Tech profile</CardTitle>
           <CardDescription>
-            {profile?.updatedAt ? `From the setup questionnaire, updated ${new Date(profile.updatedAt).toLocaleDateString()}.` : "Setup questionnaire: your tech. Not filled in yet."}
+            {profile?.updatedAt
+              ? `From the setup questionnaire, ${profile.updatedBy === "owner" ? "filled in by the owner" : "updated"} ${new Date(profile.updatedAt).toLocaleDateString()}.`
+              : "Setup questionnaire: your tech. Not filled in yet: send the owner the link, or fill it in together."}
           </CardDescription>
         </div>
-        {!editing && <Button size="sm" variant="outline" onClick={() => { setAnswers(profile?.answers ?? {}); setAiOther(profile?.aiToolsOther ?? ""); setEditing(true); }} data-testid="button-edit-tech">{profile ? "Edit" : "Fill in"}</Button>}
+        {!editing && (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => makeLink.mutate()} disabled={makeLink.isPending} data-testid="button-copy-questionnaire-link">Copy questionnaire link</Button>
+            <Button size="sm" variant="outline" onClick={() => { setAnswers(profile?.answers ?? {}); setAiOther(profile?.aiToolsOther ?? ""); setEditing(true); }} data-testid="button-edit-tech">{profile ? "Edit" : "Fill in"}</Button>
+          </div>
+        )}
       </CardHeader>
+      {link && !editing && (
+        <div className="mx-6 mb-2 rounded-md border bg-muted/40 p-3 text-xs">
+          <p className="mb-1">Send this to the owner by email or text. It works for this business only, needs no login, and expires {new Date(link.expiresAt).toLocaleDateString()}.</p>
+          <Input readOnly className="h-8 text-xs" value={link.url} onFocus={e => e.currentTarget.select()} />
+        </div>
+      )}
       <CardContent className="space-y-4 text-sm">
         {!editing ? (
           profile ? (

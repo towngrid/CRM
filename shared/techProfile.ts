@@ -41,7 +41,7 @@ export const TECH_QUESTIONS: readonly TechQuestion[] = [
   { n: 11, key: "booking", section: "How you take customers and payments", label: "Booking or ordering", kind: "multi",
     options: ["Phone calls", "Walk-ins", "A booking app (Square, Vagaro, MoeGo, etc.)", "Online ordering", "Delivery apps", "Not sure"] },
   { n: 12, key: "payments", section: "How you take customers and payments", label: "Card payments", kind: "single",
-    options: ["Square", "Clover", "Toast", "Stripe", "PayPal", "Cash or check only", "Not sure"] },
+    options: ["Square", "Clover", "Toast", "Stripe", "PayPal", "Cash or check only", "Other, not listed here", "Not sure"] },
   { n: 13, key: "ads", section: "Advertising", label: "Do you run ads online?", kind: "multi",
     options: ["Google Ads", "Facebook or Instagram ads", "Yelp ads", "Other", "No", "Not sure"] },
   { n: 14, key: "adSpend", section: "Advertising", label: "If yes, roughly how much a month?", kind: "single",

@@ -25,7 +25,7 @@ Questions 8–10 matter most: "Not sure", "My web person", "An employee" or "Som
 
 ## How you take customers and payments
 11. **Booking or ordering (multi):** Phone calls · Walk-ins · A booking app (Square, Vagaro, MoeGo, etc.) · Online ordering · Delivery apps · Not sure
-12. **Card payments:** Square · Clover · Toast · Stripe · PayPal · Cash or check only · Not sure
+12. **Card payments:** Square · Clover · Toast · Stripe · PayPal · Cash or check only · Other, not listed here · Not sure (Other added Dec 3, Seann)
 
 ## Advertising
 13. **Do you run ads online? (multi):** Google Ads · Facebook or Instagram ads · Yelp ads · Other · No · Not sure

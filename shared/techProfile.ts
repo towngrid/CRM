@@ -56,6 +56,10 @@ export interface TechProfile {
   aiToolsOther?: string;
   updatedAt?: string;
   updatedBy?: string;
+  /** When the owner first sent it from the link, and when they last changed it (Seann, Dec 3). */
+  ownerFirstSentAt?: string;
+  ownerChangedAt?: string;
+  ownerChanges?: number;
 }
 
 /** Questions 7–9 are skipped when 6 is "No website"; 14 only when 13 isn't "No". */

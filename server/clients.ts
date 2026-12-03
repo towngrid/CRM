@@ -256,9 +256,13 @@ export function registerClientRoutes(app: Express, isAuthenticated: RequestHandl
     const answers = cleanTechAnswers(raw);
     for (const k of ["headache", "wish"]) if (typeof answers[k] === "string") answers[k] = redactCodes(answers[k] as string);
     const other = typeof req.body?.aiToolsOther === "string" ? redactCodes(req.body.aiToolsOther.trim().slice(0, 100)) : "";
+    const before = client.techProfile as TechProfile | null;
     const profile: TechProfile = {
       answers, ...(other && Array.isArray(answers.aiTools) && answers.aiTools.includes("Other") ? { aiToolsOther: other } : {}),
       updatedAt: new Date().toISOString(), updatedBy: scope.userId,
+      // Keep the record of when the owner sent and changed it.
+      ...(before?.ownerFirstSentAt ? { ownerFirstSentAt: before.ownerFirstSentAt } : before?.updatedBy === "owner" ? { ownerFirstSentAt: before.updatedAt } : {}),
+      ...(before?.ownerChangedAt ? { ownerChangedAt: before.ownerChangedAt, ownerChanges: before.ownerChanges } : {}),
     };
     const [updated] = await db.update(clients).set({ techProfile: profile }).where(eq(clients.id, client.id)).returning();
     res.json(updated);

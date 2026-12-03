@@ -79,7 +79,11 @@ export function TechProfileCard({ clientId, profile }: { clientId: string; profi
           <CardTitle>Tech profile</CardTitle>
           <CardDescription>
             {profile?.updatedAt
-              ? `From the setup questionnaire, ${profile.updatedBy === "owner" ? "filled in by the owner" : "updated"} ${new Date(profile.updatedAt).toLocaleDateString()}.`
+              ? [
+                  profile.ownerFirstSentAt ? `Sent by the owner ${new Date(profile.ownerFirstSentAt).toLocaleDateString()}` : "From the setup questionnaire",
+                  profile.ownerChangedAt ? `changed by the owner ${new Date(profile.ownerChangedAt).toLocaleDateString()}${(profile.ownerChanges ?? 0) > 1 ? ` (${profile.ownerChanges} times)` : ""}` : null,
+                  profile.updatedBy !== "owner" ? `last edited in the CRM ${new Date(profile.updatedAt).toLocaleDateString()}` : null,
+                ].filter(Boolean).join(", ") + "."
               : "Setup questionnaire: your tech. Not filled in yet: send the owner the link, or fill it in together."}
           </CardDescription>
         </div>

@@ -25,7 +25,7 @@ Questions 8–10 matter most: "Not sure", "My web person", "An employee" or "Som
 
 ## How you take customers and payments
 11. **Booking or ordering (multi):** Phone calls · Walk-ins · A booking app (Square, Vagaro, MoeGo, etc.) · Online ordering · Delivery apps · Not sure
-12. **Card payments:** Square · Clover · Toast · Stripe · PayPal · Cash or check only · Other, not listed here · Not sure (Other added Dec 3, Seann)
+12. **Card payments:** Square · Clover · Toast · Stripe · PayPal · Cash or check only · Other, not listed here · Other, not listed here Not sure · (Other added Dec 3, Seann)
 
 ## Advertising
 13. **Do you run ads online? (multi):** Google Ads · Facebook or Instagram ads · Yelp ads · Other · No · Not sure
@@ -40,3 +40,10 @@ Answers to 15 and 16 also go on the "Client needs" list.
 ## Notes for the build
 - Questions 6–9 are skipped if the owner answers "No website" to 6. Question 10 is always asked.
 - Never ask for or store passwords, PINs or account numbers.
+
+## Owner page wording (Seann, Dec 3)
+- **Heading:** "A few quick questions, {first_name}" (no first name: "A few quick questions for {business}").
+- **Intro:** "So we can work with the tools you already use, and never ask you to switch. No right or wrong answers, and "Not sure" is always fine. About 3 minutes."
+- **TownGrid logo at the top** (a "TownGrid" wordmark until the logo file is added).
+- **Thank-you screen:** "Thanks, {first_name}!" / "Got it. I'll work with the tools you already have." / "What's next: I'll be in touch to set up a quick call." / "Want to change an answer?" + a "Change my answers" button that reopens the form with their answers filled in (until the link expires), "or just reply to my email." / "Never send us passwords. I'll show you how to give access safely."
+- **Resubmitting** replaces the answers; the CRM notes when the owner first sent them and when they last changed them.

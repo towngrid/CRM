@@ -20,3 +20,10 @@ test("a changed or made-up link is refused", () => {
   assert.deepEqual(readQuestionnaireToken(`${body}.AAAA`), { error: "invalid" });
   assert.deepEqual(readQuestionnaireToken("nonsense"), { error: "invalid" });
 });
+
+test("owner-facing wording (Seann, Dec 3)", async () => {
+  const { heading, OWNER_INTRO } = await import("./questionnaireLink");
+  assert.equal(heading("Sam", "TEST Sample Pizzeria"), "A few quick questions, Sam");
+  assert.equal(heading("", "TEST Sample Pizzeria"), "A few quick questions for TEST Sample Pizzeria");
+  assert.equal(OWNER_INTRO, "So we can work with the tools you already use, and never ask you to switch. No right or wrong answers, and \"Not sure\" is always fine. About 3 minutes.");
+});

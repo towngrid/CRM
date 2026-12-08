@@ -752,6 +752,7 @@ export const clients = pgTable("clients", {
   status: text("status").notNull().default("active"), // active, paused, ended
   websiteMode: text("website_mode").notNull().default("towngrid_site"), // towngrid_site, keep_site (Seann, Dec 2)
   techProfile: jsonb("tech_profile"), // Setup questionnaire: your tech (Dec 3; shared/techProfile.ts). Never passwords.
+  googlePlaceId: text("google_place_id"), // Step 7c: the client's Google listing (from Business Search or Find on Google)
   // Short client number shown as TG-0001 (Seann, Dec 7); counts up, never reused.
   clientNumber: integer("client_number").notNull().default(sql`nextval('client_number_seq')`).unique(),
   endedAt: timestamp("ended_at"),
@@ -798,3 +799,18 @@ export const clientAccounts = pgTable("client_accounts", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, table => [index("client_accounts_client_idx").on(table.clientId)]);
 export type ClientAccount = typeof clientAccounts.$inferSelect;
+
+// Step 7c: before-and-after snapshots of a client's public Google profile, website and social.
+// Only measured facts (shared/clientSnapshots.ts). The day-1 "before" usually comes free from the
+// Business Search record; fresh checks cost SerpAPI credits and only run when Seann clicks.
+export const clientSnapshots = pgTable("client_snapshots", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  clientId: varchar("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+  takenAt: timestamp("taken_at").notNull(), // when the facts were measured
+  kind: text("kind").notNull(), // before, monthly, check
+  source: text("source").notNull(), // business_search, fresh_check
+  facts: jsonb("facts").notNull(),
+  creditsUsed: integer("credits_used").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, table => [index("client_snapshots_client_idx").on(table.clientId, table.takenAt)]);
+export type ClientSnapshot = typeof clientSnapshots.$inferSelect;

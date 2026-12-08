@@ -16,6 +16,7 @@ import type { ClientChecklistRow } from "@shared/schema";
 import type { TechProfile } from "@shared/techProfile";
 import { AccessWarning, ClientNeedsCard, TechProfileCard } from "@/components/clients/tech-profile-card";
 import { AccountsCard } from "@/components/clients/accounts-card";
+import { BeforeAfterCard, ChecksDueCard } from "@/components/clients/before-after-card";
 
 type ClientRow = {
   id: string; clientNumber: number; business: string; city: string | null; industryType: string | null; plan: string | null;
@@ -74,6 +75,7 @@ function ClientList() {
         <h1 className="text-3xl font-bold">Clients</h1>
         <p className="text-muted-foreground">Every business you've won, and how far along its first 30 days are. A deal moved to Won appears here automatically.</p>
       </div>
+      <ChecksDueCard />
       {allRows.length > 0 && (
         <Input className="h-9 max-w-xs" placeholder="Find a client: TG-0001 or a name" value={q} onChange={e => setQ(e.target.value)} data-testid="input-find-client" />
       )}
@@ -206,6 +208,8 @@ function ClientPage({ id }: { id: string }) {
           {nextOwner?.ownerStep && <p className="mt-1 text-xs text-muted-foreground">{nextOwner.ownerStep}</p>}
         </CardContent></Card>
       </div>
+
+      <BeforeAfterCard clientId={client.id} />
 
       <AccessWarning profile={client.techProfile} />
 

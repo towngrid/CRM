@@ -64,15 +64,34 @@ export function readPostDates(posts: any[]): string[] {
 }
 
 export async function runPass2(lead: BusinessLead): Promise<Pass2Findings> {
+  const { pass2 } = await profileCheck(
+    { placeId: lead.googlePlaceId, dataId: lead.googleDataId, cid: String(((lead.mapsResult ?? {}) as any).data_cid ?? "") },
+    params => serpRequest(lead.searchId, params),
+  );
+  return pass2;
+}
+
+/** What a profile check also reads from the place details (used by client checks, Step 7c). */
+export interface PlaceBasics { rating: number | null; reviewCount: number | null; website: string | null; dataId: string | null; title: string | null }
+
+/**
+ * The Google profile check for any listing (Business Search leads and clients). `call` makes one
+ * SerpAPI request; the caller decides the cache and counting rules.
+ */
+export async function profileCheck(
+  ids: { placeId?: string | null; dataId?: string | null; cid?: string | null },
+  callSerp: (params: Record<string, string>) => Promise<any>,
+): Promise<{ pass2: Pass2Findings; place: PlaceBasics }> {
   let lookups = 0;
-  const call = async (params: Record<string, string>) => { lookups++; return serpRequest(lead.searchId, { hl: "en", gl: "us", ...params }); };
+  const call = async (params: Record<string, string>) => { lookups++; return callSerp({ hl: "en", gl: "us", ...params }); };
+  const lead = { googlePlaceId: ids.placeId ?? null };
 
   // 1. Place details
-  const placeParams: Record<string, string> = lead.googlePlaceId
-    ? { engine: "google_maps", type: "place", place_id: lead.googlePlaceId }
-    : { engine: "google_maps", type: "place", data_cid: String(((lead.mapsResult ?? {}) as any).data_cid ?? "") };
+  const placeParams: Record<string, string> = ids.placeId
+    ? { engine: "google_maps", type: "place", place_id: ids.placeId }
+    : { engine: "google_maps", type: "place", data_cid: String(ids.cid ?? "") };
   const place = (await call(placeParams))?.place_results ?? {};
-  const dataId: string | null = lead.googleDataId ?? place.data_id ?? null;
+  const dataId: string | null = ids.dataId ?? place.data_id ?? null;
 
   // Posts: from the place details first; the separate posts list only if needed.
   let postDates = readPostDates(Array.isArray(place.posts) ? place.posts : []);
@@ -96,7 +115,7 @@ export async function runPass2(lead: BusinessLead): Promise<Pass2Findings> {
     ownerPhotoCount = ((await call({ engine: "google_maps_photos", data_id: dataId, category_id: BY_OWNER }))?.photos ?? []).length;
   }
 
-  return {
+  const pass2: Pass2Findings = {
     at: new Date().toISOString(),
     unclaimed: place.unclaimed_listing === true,
     ...reviewInfo,
@@ -105,6 +124,16 @@ export async function runPass2(lead: BusinessLead): Promise<Pass2Findings> {
     ownerPhotoCount,
     hoursLastUpdated: typeof place.hours_last_updated === "string" ? place.hours_last_updated : null,
     lookups,
+  };
+  return {
+    pass2,
+    place: {
+      rating: typeof place.rating === "number" ? place.rating : null,
+      reviewCount: typeof place.reviews === "number" ? place.reviews : null,
+      website: typeof place.website === "string" ? place.website : null,
+      dataId,
+      title: typeof place.title === "string" ? place.title : null,
+    },
   };
 }
 

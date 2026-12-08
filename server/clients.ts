@@ -59,6 +59,16 @@ export async function upgradeChecklistDec2(): Promise<void> {
 export async function ensureClientForDeal(dealId: string): Promise<string | null> {
   const [deal] = await db.select().from(deals).where(eq(deals.id, dealId));
   if (!deal || deal.stage !== "won" || !deal.contactId) return null;
+  const id = await createClientRecord(deal);
+  // Step 7c: the free "before" from Business Search, saved right away (loaded here to avoid an import loop).
+  if (id) {
+    const [c] = await db.select().from(clients).where(eq(clients.id, id));
+    if (c) await import("./clientSnapshots").then(m => m.beforeFromBusinessSearch(c)).catch(err => console.error("[Clients] before snapshot failed:", err));
+  }
+  return id;
+}
+
+async function createClientRecord(deal: typeof deals.$inferSelect): Promise<string | null> {
   return db.transaction(async tx => {
     const [existing] = await tx.select({ id: clients.id }).from(clients).where(eq(clients.contactId, deal.contactId!));
     if (existing) return existing.id;
@@ -100,13 +110,13 @@ async function itemsWithPath(clientIds: string[], modes: Map<string, string>): P
 }
 
 // ── Routes ──────────────────────────────────────────────────────────────────
-async function scopeFor(req: any): Promise<{ userId: string; admin: boolean }> {
+export async function scopeFor(req: any): Promise<{ userId: string; admin: boolean }> {
   const userId = req.user.claims.sub as string;
   const [u] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId));
   return { userId, admin: u?.role === "admin" };
 }
 
-async function loadClient(id: string, scope: { userId: string; admin: boolean }) {
+export async function loadClient(id: string, scope: { userId: string; admin: boolean }) {
   const [c] = await db.select().from(clients).where(eq(clients.id, id));
   if (!c || (!scope.admin && c.userId !== scope.userId)) return null;
   return c;

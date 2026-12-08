@@ -26,14 +26,18 @@ function cacheKey(params: SerpParams): string {
   return Object.keys(params).sort().map(k => `${k}=${params[k]}`).join("&");
 }
 
+/** Options for client checks (Step 7c): skip the 30-day cache, and count what a check costs. */
+export interface SerpOptions { fresh?: boolean; counter?: { credits: number; cached: number } }
+
 /**
  * One SerpAPI request (any engine). `searchId` gets +1 credit when a billable call is made,
  * or +1 cached call when the answer came from the cache.
  */
-export async function serpRequest(searchId: string, params: SerpParams): Promise<any> {
+export async function serpRequest(searchId: string, params: SerpParams, options: SerpOptions = {}): Promise<any> {
   const key = cacheKey(params);
-  const cached = await storage.getSerpCache(CACHE_TAG, key, "", CACHE_DAYS);
+  const cached = options.fresh ? null : await storage.getSerpCache(CACHE_TAG, key, "", CACHE_DAYS);
   if (cached) {
+    if (options.counter) options.counter.cached++;
     await db.update(businessSearches).set({ cachedCalls: sql`${businessSearches.cachedCalls} + 1` })
       .where(eq(businessSearches.id, searchId));
     return cached.resultsJson;
@@ -58,6 +62,7 @@ export async function serpRequest(searchId: string, params: SerpParams): Promise
   }
 
   // From here the call counts, even if the network fails (SerpAPI may still bill it).
+  if (options.counter) options.counter.credits++;
   await db.update(businessSearches).set({ creditsUsed: sql`${businessSearches.creditsUsed} + 1` })
     .where(eq(businessSearches.id, searchId));
   const url = `https://serpapi.com/search.json?${new URLSearchParams({ ...params, api_key: apiKey })}`;

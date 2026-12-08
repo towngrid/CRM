@@ -39,6 +39,7 @@ import { registerOutreachRoutes } from "./outreach/routes";
 import { registerClientRoutes } from "./clients";
 import { registerTestCustomerRoutes, testBusinessEmail } from "./testCustomer";
 import { registerQuestionnaireRoutes } from "./questionnaireLink";
+import { registerClientSnapshotRoutes } from "./clientSnapshots";
 import { getConnection as getGmailConnection, rememberTestThread, sendThroughGmail, testRecipientAllowed } from "./outreach/gmail";
 import { getOutreachSettings, unsubscribeUrl } from "./outreach/safety";
 import { outreachFooter } from "@shared/outreach";
@@ -201,6 +202,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerClientRoutes(app, isAuthenticated, isAdmin);
   registerTestCustomerRoutes(app, isAdmin);
   registerQuestionnaireRoutes(app, isAuthenticated);
+  registerClientSnapshotRoutes(app, isAuthenticated);
 
   // Helper function to get user ID or null for admin (admin sees all data)
   const getUserIdForQuery = (user: any): string | null => {

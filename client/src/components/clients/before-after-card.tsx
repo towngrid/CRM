@@ -68,14 +68,22 @@ export function BeforeAfterCard({ clientId }: { clientId: string }) {
                   <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button></div>
               : <Button size="sm" variant="outline" onClick={() => setConfirm("find")} data-testid="button-find-google">Find on Google</Button>}
             {candidates && (
-              <ul className="divide-y rounded-md border">
-                {candidates.map(c => (
-                  <li key={c.placeId} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                    <span className="flex-1"><b>{c.title}</b> <span className="text-muted-foreground">{c.address}{c.rating ? ` · ${c.rating}★ (${c.reviews ?? 0})` : ""}</span></span>
-                    <Button size="sm" variant="outline" onClick={() => pick.mutate(c.placeId)}>This one</Button>
-                  </li>
-                ))}
-              </ul>
+              <div className="space-y-2">
+                {candidates.length > 0 && (
+                  <ul className="divide-y rounded-md border">
+                    {candidates.map(c => (
+                      <li key={c.placeId} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                        <span className="flex-1"><b>{c.title}</b> <span className="text-muted-foreground">{c.address}{c.rating ? ` · ${c.rating}★ (${c.reviews ?? 0})` : ""}</span></span>
+                        <Button size="sm" variant="outline" onClick={() => pick.mutate(c.placeId)}>This one</Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="ghost" onClick={() => setCandidates(null)} data-testid="button-none-of-these">None of these</Button>
+                  <span className="text-xs text-muted-foreground">Nothing is linked until you pick one. If it's missing, check the business name and city on the contact, then search again.</span>
+                </div>
+              </div>
             )}
           </div>
         )}

@@ -81,3 +81,14 @@ You asked for these as the "before": the past months of **calls, direction reque
    - the Before-and-after card
 3. **Seann checks it on the test business.** One "Find on Google" plus one check is about 4 credits, with his OK.
 4. **7c-2 later:** start the Google access request early, since the wait is out of our hands, and build the connection once approved.
+
+---
+
+## 7c-2 update (Dec 7): Google's access rules, checked on Google's developer pages
+Sources: developers.google.com/my-business/content/prereqs and /basic-setup (read Dec 7).
+- **Eligibility:** the applicant must "manage a Google Business Profile that is verified and active for 60+ days" (TownGrid's own, or one "belonging to one of the clients they manage") and "have a website representing the business listed on the GBP". The form must come from an email address that is an owner/manager on that profile.
+- **So TownGrid can't apply yet:** TownGrid's own profile is disabled ("Business not eligible") until the SEAP approval and the appeal, and there are no clients yet. ESyPet's profile can't be used (separate business, and it's unclaimed).
+- **Apply when:** the first real client has added TownGrid as Manager on a profile that's been verified for 60+ days and lists their website, or TownGrid's own profile is restored and has been active 60 days.
+- **The form:** support.google.com/business/contact/api_default → "Application for Basic API Access"; it asks for the Google Cloud **project number**. Review time isn't stated; a follow-up email arrives. Approved = 300 QPM quota on the Business Profile APIs in the Cloud console (0 QPM = not yet).
+- **After approval:** enable the Business Profile APIs in the Cloud console (the setup page lists seven, starting with "My Business Account Management API" and "My Business Business Information API"; the Performance API that gives calls, directions and website clicks is enabled the same way: confirm its exact name then). OAuth scope: `https://www.googleapis.com/auth/business.manage`.
+- **Prep that can be done now (free):** (1) a Google Cloud project under towngrid.net, "TownGrid Business Profile", and note its project number; (2) in the towngrid.net Google Admin console, make sure the Google Business Profile service is on (otherwise Google answers "403 PERMISSION DENIED").

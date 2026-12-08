@@ -85,6 +85,13 @@
       "when": 1796690206195,
       "tag": "0011_client_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796691674185,
+      "tag": "0012_client_number",
+      "breakpoints": true
     }
   ]
 }

@@ -11,21 +11,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { ArrowLeft, CheckCircle2, Circle, Clock, MinusCircle, Plus, UserRound, Building2 } from "lucide-react";
-import { CHECKLIST_STATUS_LABELS, CLIENT_STATUS_LABELS, WEBSITE_MODE_LABELS, type ChecklistStatus, type ClientStatus, type WebsiteMode } from "@shared/clients";
+import { CHECKLIST_STATUS_LABELS, CLIENT_STATUS_LABELS, WEBSITE_MODE_LABELS, clientNumberLabel, parseClientNumber, type ChecklistStatus, type ClientStatus, type WebsiteMode } from "@shared/clients";
 import type { ClientChecklistRow } from "@shared/schema";
 import type { TechProfile } from "@shared/techProfile";
 import { AccessWarning, ClientNeedsCard, TechProfileCard } from "@/components/clients/tech-profile-card";
 import { AccountsCard } from "@/components/clients/accounts-card";
 
 type ClientRow = {
-  id: string; business: string; city: string | null; industryType: string | null; plan: string | null;
+  id: string; clientNumber: number; business: string; city: string | null; industryType: string | null; plan: string | null;
   status: ClientStatus; day: number; progress: { done: number; total: number; percent: number };
   waitingOnOwner: number; nextTowngrid: string | null; nextOwner: string | null; startedAt: string;
   accessFlags: number; techDone: boolean;
 };
 
 type ClientDetail = {
-  client: { id: string; status: ClientStatus; startedAt: string; dealId: string | null; websiteMode: WebsiteMode; techProfile: TechProfile | null };
+  client: { id: string; clientNumber: number; status: ClientStatus; startedAt: string; dealId: string | null; websiteMode: WebsiteMode; techProfile: TechProfile | null };
   contact: { id: string; company: string | null; firstName: string | null; lastName: string | null; city: string | null; email: string | null; phone: string | null };
   deal: { id: string; plan: string | null } | null;
   items: (ClientChecklistRow & { previousPath: boolean })[];
@@ -62,16 +62,26 @@ export default function ClientsPage() {
 }
 
 function ClientList() {
-  const { data: rows = [], isLoading } = useQuery<ClientRow[]>({ queryKey: ["/api/clients"] });
+  const { data: allRows = [], isLoading } = useQuery<ClientRow[]>({ queryKey: ["/api/clients"] });
+  const [q, setQ] = useState("");
+  const wanted = parseClientNumber(q);
+  const rows = q.trim()
+    ? allRows.filter(r => (wanted != null && r.clientNumber === wanted) || r.business.toLowerCase().includes(q.trim().toLowerCase()))
+    : allRows;
   return (
     <div className="mx-auto max-w-5xl space-y-4">
       <div>
         <h1 className="text-3xl font-bold">Clients</h1>
         <p className="text-muted-foreground">Every business you've won, and how far along its first 30 days are. A deal moved to Won appears here automatically.</p>
       </div>
+      {allRows.length > 0 && (
+        <Input className="h-9 max-w-xs" placeholder="Find a client: TG-0001 or a name" value={q} onChange={e => setQ(e.target.value)} data-testid="input-find-client" />
+      )}
       {isLoading ? <p className="text-muted-foreground">Loading…</p> : rows.length === 0 ? (
         <Card><CardContent className="py-10 text-center text-muted-foreground">
-          No clients yet. When you move a deal to <b>Won</b> in Pipeline, the business shows up here with its 30-day checklist.
+          {allRows.length === 0
+            ? <>No clients yet. When you move a deal to <b>Won</b> in Pipeline, the business shows up here with its 30-day checklist.</>
+            : <>No client matches "{q.trim()}".</>}
         </CardContent></Card>
       ) : (
         <div className="grid gap-3">
@@ -81,6 +91,7 @@ function ClientList() {
                 <CardContent className="flex flex-col gap-3 py-4 md:flex-row md:items-center">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="secondary" className="font-mono text-xs">{clientNumberLabel(r.clientNumber)}</Badge>
                       <span className="font-semibold">{r.business}</span>
                       {r.status !== "active" && <Badge variant="outline">{CLIENT_STATUS_LABELS[r.status]}</Badge>}
                       {r.waitingOnOwner > 0 && <Badge variant="outline" className="text-amber-700">{r.waitingOnOwner} waiting on owner</Badge>}
@@ -150,7 +161,7 @@ function ClientPage({ id }: { id: string }) {
       <Link href="/clients" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"><ArrowLeft className="h-4 w-4" />Clients</Link>
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
-          <h1 className="text-3xl font-bold">{business}</h1>
+          <h1 className="text-3xl font-bold">{business} <span className="align-middle font-mono text-lg font-normal text-muted-foreground" data-testid="text-client-number">{clientNumberLabel(client.clientNumber)}</span></h1>
           <p className="text-muted-foreground">
             {[contact.city, data.deal?.plan].filter(Boolean).join(" · ")}
             {" · "}Client since {new Date(client.startedAt).toLocaleDateString()}{client.status === "active" && ` (day ${data.day})`}

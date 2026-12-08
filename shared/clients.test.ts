@@ -71,3 +71,13 @@ test("website path: items for the other path don't count; done or noted ones sta
   assert.equal(n.owner?.id, "a");
   assert.equal(n.towngrid?.id, "a");
 });
+
+test("client numbers show as TG-0001 and can be typed several ways", async () => {
+  const { clientNumberLabel, parseClientNumber } = await import("./clients");
+  assert.equal(clientNumberLabel(1), "TG-0001");
+  assert.equal(clientNumberLabel(23), "TG-0023");
+  assert.equal(clientNumberLabel(12345), "TG-12345");
+  for (const s of ["TG-0001", "tg-1", "TG1", "0001", "1", " tg 0001 "]) assert.equal(parseClientNumber(s), 1, s);
+  assert.equal(parseClientNumber("Joe's Pizza"), null);
+  assert.equal(parseClientNumber("TG-0000"), null);
+});

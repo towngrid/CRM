@@ -125,3 +125,14 @@ export function clientDay(startedAt: Date | string, now = new Date()): number {
   const days = Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 86_400_000);
   return days + 1;
 }
+
+/** Client number as shown everywhere: 1 → "TG-0001" (Seann, Dec 7). */
+export function clientNumberLabel(n: number | null | undefined): string {
+  return n ? `TG-${String(n).padStart(4, "0")}` : "";
+}
+
+/** "TG-0001", "tg1", "0001" or "1" → 1; anything else → null. */
+export function parseClientNumber(text: string): number | null {
+  const m = text.trim().match(/^(?:tg[-\s]?)?0*(\d{1,7})$/i);
+  return m ? Number(m[1]) || null : null;
+}

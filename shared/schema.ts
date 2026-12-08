@@ -752,6 +752,8 @@ export const clients = pgTable("clients", {
   status: text("status").notNull().default("active"), // active, paused, ended
   websiteMode: text("website_mode").notNull().default("towngrid_site"), // towngrid_site, keep_site (Seann, Dec 2)
   techProfile: jsonb("tech_profile"), // Setup questionnaire: your tech (Dec 3; shared/techProfile.ts). Never passwords.
+  // Short client number shown as TG-0001 (Seann, Dec 7); counts up, never reused.
+  clientNumber: integer("client_number").notNull().default(sql`nextval('client_number_seq')`).unique(),
   endedAt: timestamp("ended_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

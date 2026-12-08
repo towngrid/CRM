@@ -15,6 +15,7 @@ import { CHECKLIST_STATUS_LABELS, CLIENT_STATUS_LABELS, WEBSITE_MODE_LABELS, typ
 import type { ClientChecklistRow } from "@shared/schema";
 import type { TechProfile } from "@shared/techProfile";
 import { AccessWarning, ClientNeedsCard, TechProfileCard } from "@/components/clients/tech-profile-card";
+import { AccountsCard } from "@/components/clients/accounts-card";
 
 type ClientRow = {
   id: string; business: string; city: string | null; industryType: string | null; plan: string | null;
@@ -223,6 +224,8 @@ function ClientPage({ id }: { id: string }) {
           </div>
         </CardContent>
       </Card>
+
+      <AccountsCard clientId={client.id} business={business} ownerFirstName={contact.firstName} leaving={client.status === "ended"} />
 
       <TechProfileCard key={client.techProfile?.updatedAt ?? "none"} clientId={client.id} profile={client.techProfile} />
     </div>

@@ -7,7 +7,8 @@ import type { Express, RequestHandler } from "express";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "./db";
-import { checklistItems, clientChecklist, clients, contacts, deals, users, type ClientChecklistRow } from "@shared/schema";
+import { checklistItems, clientAccounts, clientChecklist, clients, contacts, deals, users, type ClientChecklistRow } from "@shared/schema";
+import { USUAL_ACCOUNTS } from "@shared/clientAccounts";
 import { DEFAULT_CHECKLIST, checklistProgress, clientDay, keepAfterSwitch, nextUp, onCurrentPath } from "@shared/clients";
 import { accessFlags, cleanTechAnswers, clientNeeds, type TechProfile } from "@shared/techProfile";
 import { redactCodes } from "@shared/redactCodes";
@@ -286,6 +287,71 @@ export function registerClientRoutes(app: Express, isAuthenticated: RequestHandl
     }).filter(n => n.headache || n.wish)
       .sort((a, b) => String(b.answeredAt ?? "").localeCompare(String(a.answeredAt ?? "")));
     res.json(needs);
+  });
+
+  // ── Step 7b: the client's accounts (no passwords, ever) ─────────────────────
+  const accountInput = z.object({
+    platform: z.string().trim().min(1).max(80),
+    accountName: z.string().trim().max(200).nullable().optional(),
+    login: z.string().trim().max(200).nullable().optional(),
+    owner: z.enum(["business", "someone_else", "not_sure"]).optional(),
+    towngridAccess: z.enum(["none", "manager", "admin", "editor", "other"]).optional(),
+    accessSince: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    twoStep: z.string().trim().max(200).nullable().optional(),
+    passwordLocation: z.string().trim().max(200).nullable().optional(),
+    notes: z.string().max(2000).nullable().optional(),
+  });
+  const toRow = (d: z.infer<typeof accountInput>) => ({
+    ...d,
+    accessSince: d.accessSince === undefined ? undefined : d.accessSince ? new Date(`${d.accessSince}T12:00:00`) : null,
+    notes: d.notes === undefined ? undefined : d.notes ? redactCodes(d.notes) : null,
+    updatedAt: new Date(),
+  });
+
+  app.get("/api/clients/:id/accounts", isAuthenticated, async (req: any, res) => {
+    const client = await loadClient(req.params.id, await scopeFor(req));
+    if (!client) return res.status(404).json({ message: "Client not found" });
+    res.json(await db.select().from(clientAccounts).where(eq(clientAccounts.clientId, client.id)).orderBy(asc(clientAccounts.sortOrder), asc(clientAccounts.createdAt)));
+  });
+
+  app.post("/api/clients/:id/accounts", isAuthenticated, async (req: any, res) => {
+    const client = await loadClient(req.params.id, await scopeFor(req));
+    if (!client) return res.status(404).json({ message: "Client not found" });
+    const existing = await db.select({ platform: clientAccounts.platform, sortOrder: clientAccounts.sortOrder }).from(clientAccounts).where(eq(clientAccounts.clientId, client.id));
+    let next = existing.reduce((m, r) => Math.max(m, r.sortOrder), 0) + 1;
+    if (req.body?.usual === true) {
+      // "Add the usual accounts": one empty row per usual platform the client doesn't have yet.
+      const have = new Set(existing.map(r => r.platform));
+      const add = USUAL_ACCOUNTS.filter(p => !have.has(p));
+      if (add.length) await db.insert(clientAccounts).values(add.map(platform => ({ clientId: client.id, platform, sortOrder: next++ })));
+      return res.json({ added: add.length });
+    }
+    const parsed = accountInput.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: "Pick the platform first." });
+    const [row] = await db.insert(clientAccounts).values({ ...toRow(parsed.data), clientId: client.id, platform: parsed.data.platform, sortOrder: next } as any).returning();
+    res.json(row);
+  });
+
+  app.patch("/api/clients/:id/accounts/:accountId", isAuthenticated, async (req: any, res) => {
+    const client = await loadClient(req.params.id, await scopeFor(req));
+    if (!client) return res.status(404).json({ message: "Client not found" });
+    const parsed = accountInput.partial().extend({ accessRemoved: z.boolean().optional() }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: "Check the values." });
+    const { accessRemoved, ...rest } = parsed.data;
+    const set: Record<string, unknown> = toRow(rest as any);
+    for (const k of Object.keys(set)) if (set[k] === undefined) delete set[k];
+    if (accessRemoved !== undefined) set.accessRemovedAt = accessRemoved ? new Date() : null;
+    const [row] = await db.update(clientAccounts).set(set)
+      .where(and(eq(clientAccounts.id, req.params.accountId), eq(clientAccounts.clientId, client.id))).returning();
+    if (!row) return res.status(404).json({ message: "Account not found" });
+    res.json(row);
+  });
+
+  app.delete("/api/clients/:id/accounts/:accountId", isAuthenticated, async (req: any, res) => {
+    const client = await loadClient(req.params.id, await scopeFor(req));
+    if (!client) return res.status(404).json({ message: "Client not found" });
+    await db.delete(clientAccounts).where(and(eq(clientAccounts.id, req.params.accountId), eq(clientAccounts.clientId, client.id)));
+    res.json({ ok: true });
   });
 
   // The master checklist (Settings).

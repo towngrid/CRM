@@ -59,7 +59,7 @@ label.opt{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px 
 label.opt input{width:18px;height:18px}textarea,input[type=text]{width:100%;box-sizing:border-box;border:1px solid #d1d5db;border-radius:8px;padding:10px;font:inherit}
 .muted{color:#6b7280;font-size:14px;line-height:1.5}button{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:14px 20px;font-size:16px;width:100%;cursor:pointer;margin-top:8px}
 .hide{display:none}
-</style></head><body><main><div class="brand" aria-label="TownGrid">Town<span>Grid</span></div>${body}</main></body></html>`;
+</style></head><body><main><img src="/towngrid-logo.png" alt="TownGrid" width="150" height="106" style="display:block;margin:0 auto 18px;height:auto">${body}</main></body></html>`;
 }
 
 /** Owner-facing wording (Seann, Dec 3). */

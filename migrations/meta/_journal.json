@@ -78,6 +78,13 @@
       "when": 1796324707012,
       "tag": "0010_client_tech_profile",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796690206195,
+      "tag": "0011_client_accounts",
+      "breakpoints": true
     }
   ]
 }

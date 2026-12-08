@@ -775,3 +775,24 @@ export const clientChecklist = pgTable("client_checklist", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, table => [index("client_checklist_client_idx").on(table.clientId)]);
 export type ClientChecklistRow = typeof clientChecklist.$inferSelect;
+
+// Step 7b: a client's online accounts and who owns them. NO password field, ever: passwords live
+// in a password manager, and this only says where (Seann, Dec 2/7).
+export const clientAccounts = pgTable("client_accounts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  clientId: varchar("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+  platform: text("platform").notNull(), // shared/clientAccounts.ts ACCOUNT_PLATFORMS, or Other
+  accountName: text("account_name"),
+  login: text("login"), // username or email used to sign in
+  owner: text("owner").notNull().default("not_sure"), // business, someone_else, not_sure
+  towngridAccess: text("towngrid_access").notNull().default("none"), // none, manager, admin, editor, other
+  accessSince: timestamp("access_since"),
+  accessRemovedAt: timestamp("access_removed_at"),
+  twoStep: text("two_step"), // where the 2-step codes go
+  passwordLocation: text("password_location"), // e.g. "1Password: TownGrid – Joe's Pizza", "Owner keeps it", "Not stored yet"
+  notes: text("notes"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, table => [index("client_accounts_client_idx").on(table.clientId)]);
+export type ClientAccount = typeof clientAccounts.$inferSelect;

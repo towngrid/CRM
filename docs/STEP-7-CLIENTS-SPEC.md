@@ -103,10 +103,10 @@ For every client, one list of their online accounts:
 ### 7f. Everything in one timeline
 Every nudge, reply, text, call, email and checklist change on the client page, with who did it: Seann, the owner, or the assistant. This is also what an AI assistant reads to know where a client stands.
 
-### 7g. The safe door for an AI assistant: ON HOLD (Seann, Dec 2)
-**Held until the AI-ASSISTANT-PLAN is written.** The choice of assistant and its trust levels will come from that plan. The notes below are only a starting point for it.
+### 7g. The safe door for an AI assistant: ON HOLD until after SEAP approval
+**Settled Dec 8 (Seann): the assistant is Claude Duet.** The levels 0-3 below stay as the CRM's own settings. It starts at 0 (watch and summarize) and 1 (draft for Seann's approval); only Seann raises it to 2 or 3, after about 30 drafts in a row sent unchanged. Money and account access are never allowed. Building 7g waits until after SEAP approval.
 - **The assistant gets its own key** that Seann can switch off at any time. It never gets Seann's login, the database or any password.
-- **The rules live in the CRM**, so any assistant (Grok, OpenAI, Claude) has to follow them:
+- **The rules live in the CRM**, so the assistant (Claude Duet) has to follow them:
   - one ask at a time per owner
   - several days between nudges
   - quiet hours: no texts in the evening or on Sundays
@@ -152,7 +152,7 @@ New tables only; nothing removed:
 - **Password manager** for the client vaults (paid; his OK). 1Password Teams or Bitwarden Teams are the usual choices.
 - **support@towngrid.net as the public contact address.** It's an alias today. For an assistant to help with replies safely, support@ is better as its **own mailbox** (a second Google Workspace seat, a few dollars a month; his OK), so the assistant never reads Seann's personal mail.
 - **Quo texting registration** (US carrier registration). Outgoing texts fail until it's approved. It may need the business details that wait for SEAP (for example the EIN). Claude Code walks him through it when he's ready.
-- **Which AI assistant:** compare Grok, OpenAI and Claude (TownGrid already has an Anthropic account) on the questions in the Dec 2 notes.
+- **Which AI assistant:** decided Dec 8: Claude Duet.
 - **The photo file store** (Cloudflare R2, new private bucket).
 
 ## Note: what Google Search Console is

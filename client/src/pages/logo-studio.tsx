@@ -1,6 +1,6 @@
 // Logo Studio, step 1 (docs/LOGO-STUDIO-STEP1-PLAN.md): the Models list, the spending cap and
 // "Test this model". Admins only; the menu item shows only when ENABLE_LOGO_STUDIO is "on".
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Header from "@/components/layout/header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -211,12 +211,16 @@ function ModelsCard({ keys }: { keys: NonNullable<Status["keys"]> }) {
                   </label>
                 ))}
                 <span className="text-muted-foreground">Settings: {Object.entries(m.settings).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}</span>
-                <Button className="ml-auto" size="sm" variant="outline" disabled={!saved || !keySet(saved.provider)}
-                  title={!saved ? "Save first" : !keySet(saved.provider) ? "This provider's key isn't set" : undefined}
-                  onClick={() => saved && setTesting(saved)}>
-                  <FlaskConical className="h-4 w-4 mr-1" />Test this model
-                </Button>
+                <div className="ml-auto flex items-center gap-2">
+                  {!saved && <span className="text-xs text-muted-foreground">Save models first to test this one</span>}
+                  {saved && !keySet(saved.provider) && <span className="text-xs text-destructive">Key not set in Railway</span>}
+                  <Button size="sm" variant={testing?.id === m.id ? "secondary" : "outline"} disabled={!saved || !keySet(saved.provider)}
+                    onClick={() => saved && setTesting(testing?.id === saved.id ? null : saved)}>
+                    <FlaskConical className="h-4 w-4 mr-1" />{testing?.id === m.id ? "Close test" : "Test this model"}
+                  </Button>
+                </div>
               </div>
+              {testing && testing.id === m.id && <TestPanel key={testing.id} model={testing} onClose={() => setTesting(null)} />}
             </div>
           );
         })}
@@ -228,7 +232,6 @@ function ModelsCard({ keys }: { keys: NonNullable<Status["keys"]> }) {
           <Button onClick={() => save.mutate()} disabled={!dirty || save.isPending}>Save models</Button>
           {dirty && <Button variant="ghost" onClick={() => setDraft(models.data.map(({ sortOrder: _s, ...m }) => m))}>Undo changes</Button>}
         </div>
-        {testing && <TestPanel model={testing} onClose={() => setTesting(null)} />}
       </CardContent>
     </Card>
   );
@@ -241,6 +244,9 @@ function TestPanel({ model, onClose }: { model: LogoModel; onClose: () => void }
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<TestResult | null>(null);
   const [vector, setVector] = useState<TestResult | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  // Bring the test box into view as soon as it opens.
+  useEffect(() => { boxRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, []);
 
   const afterSpend = () => {
     queryClient.invalidateQueries({ queryKey: ["/api/logo-studio/settings"] });
@@ -270,7 +276,7 @@ function TestPanel({ model, onClose }: { model: LogoModel; onClose: () => void }
   };
 
   return (
-    <div className="rounded-md border-2 border-primary/40 p-4 space-y-3">
+    <div ref={boxRef} className="rounded-md border-2 border-primary/40 p-4 space-y-3 scroll-mt-4">
       <div className="flex items-center">
         <h3 className="font-semibold">Test: {model.name}</h3>
         <Button className="ml-auto" size="sm" variant="ghost" onClick={onClose}>Close</Button>

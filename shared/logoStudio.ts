@@ -33,7 +33,25 @@ export type LogoModelSettings = {
   aspectRatio?: string;   // Google, e.g. 1:1
   imageSize?: string;     // Google, e.g. 2K
   strength?: number;      // Recraft image-to-image, 0-1 (0 = keep almost the same)
+  svgModel?: string;      // OpenAI: the model that writes the SVG (svg.model). Empty = PNG instead.
+  svgEffort?: string;     // OpenAI: svg.reasoning.effort
 };
+
+/** Recraft vector models take only these shapes, not pixel sizes (Recraft appendix, Dec 12, 2026). */
+export const RECRAFT_RATIOS = ["1:1", "2:1", "1:2", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "6:10", "14:10", "10:14", "16:9", "9:16"] as const;
+
+/** "1024x1024" → "1:1" when that shape is one Recraft takes; ratios pass through; else undefined. */
+export function recraftRatio(size: string | undefined): string | undefined {
+  if (!size) return undefined;
+  if ((RECRAFT_RATIOS as readonly string[]).includes(size)) return size;
+  const m = /^(\d+)x(\d+)$/.exec(size);
+  if (!m) return undefined;
+  const [w, h] = [Number(m[1]), Number(m[2])];
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  const g = gcd(w, h);
+  const ratio = `${w / g}:${h / g}`;
+  return (RECRAFT_RATIOS as readonly string[]).includes(ratio) ? ratio : undefined;
+}
 
 export type LogoModel = {
   id: string;
@@ -69,7 +87,7 @@ export const DEFAULT_LOGO_MODELS: LogoModelInput[] = [
   {
     name: "Recraft V4.1 Vector", provider: "recraft", modelId: "recraftv4_1_vector",
     pricePerImage: 0.08, active: true, roundTypes: ["round1", "edit", "final_touch"], output: "svg",
-    settings: { size: "1024x1024", strength: 0.5 },
+    settings: { size: "1:1", strength: 0.5 },
   },
   {
     name: "GPT-Image 2.6 Sunburst (spare)", provider: "openai", modelId: "gpt-image-2.6-sunburst",
@@ -89,7 +107,9 @@ export const SAMPLE_TEST_PROMPT =
   "The name must be spelled exactly: Fernbrook Dog Grooming.";
 
 const settingsSchema = z.object({
-  size: z.string().trim().regex(/^(auto|\d{3,4}x\d{3,4})$/, "Size looks like 1024x1024").optional(),
+  size: z.string().trim().regex(/^(auto|\d{3,4}x\d{3,4}|\d{1,2}:\d{1,2})$/, "Size looks like 1024x1024 or 1:1").optional(),
+  svgModel: z.string().trim().max(80).regex(/^[A-Za-z0-9._:\-]*$/, "SVG writer model: letters, numbers, dots and dashes only").optional(),
+  svgEffort: z.enum(["none", "minimal", "low", "medium", "high", "xhigh", "max"]).optional(),
   quality: z.enum(["low", "medium", "high", "xhigh", "max", "auto"]).optional(),
   aspectRatio: z.string().trim().regex(/^\d{1,2}:\d{1,2}$/, "Aspect ratio looks like 1:1").optional(),
   imageSize: z.enum(["1K", "2K", "4K", "8K"]).optional(),

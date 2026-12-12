@@ -46,12 +46,23 @@ test("error text is short, readable and never echoes the key", () => {
   assert.ok(providerErrorText("X", 500, "y".repeat(5000)).length < 450);
 });
 
+test("OpenAI: without an SVG writer model it makes a PNG and says why", async () => {
+  const calls = fakeFetch([json({ data: [{ b64_json: PNG.toString("base64") }] })]);
+  const r = await openAiProvider({ model: openai, prompt: "a logo", wantSvg: true }, KEY);
+  const body = JSON.parse(String(calls[0].init.body));
+  assert.equal(body.output_format, "png");
+  assert.equal(body.svg, undefined);
+  assert.ok(r.notes.some(n => /SVG writer model/.test(n)));
+});
+
 test("OpenAI: new design asks for SVG on generations with the key only in the header", async () => {
   const calls = fakeFetch([json({ data: [{ b64_json: SVG.toString("base64") }], usage: { output_tokens: 1000, input_tokens: 100, input_tokens_details: { text_tokens: 100, image_tokens: 0 } } })]);
-  const r = await openAiProvider({ model: openai, prompt: "a logo", wantSvg: true }, KEY);
+  const svgModel = { ...openai, settings: { ...openai.settings, svgModel: "writer-x", svgEffort: "high" } };
+  const r = await openAiProvider({ model: svgModel, prompt: "a logo", wantSvg: true }, KEY);
   assert.equal(calls[0].url, "https://api.openai.com/v1/images/generations");
   const body = JSON.parse(String(calls[0].init.body));
-  assert.deepEqual(body, { model: "gpt-image-2.6-flare", prompt: "a logo", n: 1, output_format: "svg", size: "1024x1024", quality: "medium" });
+  assert.deepEqual(body, { model: "gpt-image-2.6-flare", prompt: "a logo", n: 1, output_format: "svg", size: "1024x1024", quality: "medium",
+    svg: { model: "writer-x", reasoning: { effort: "high" } } });
   assert.equal((calls[0].init.headers as any).Authorization, `Bearer ${KEY}`);
   assert.ok(!String(calls[0].init.body).includes(KEY));
   assert.equal(r.file.mime, "image/svg+xml");
@@ -126,7 +137,7 @@ test("Recraft: generation, credits as cost, image-to-image for edits", async () 
   ]);
   const r = await recraftProvider({ model: recraft, prompt: "a logo" }, KEY);
   assert.equal(calls[0].url, "https://external.api.recraft.ai/v1/images/generations");
-  assert.deepEqual(JSON.parse(String(calls[0].init.body)), { prompt: "a logo", model: "recraftv4_1_vector", n: 1, response_format: "b64_json", size: "1024x1024" });
+  assert.deepEqual(JSON.parse(String(calls[0].init.body)), { prompt: "a logo", model: "recraftv4_1_vector", n: 1, response_format: "b64_json", size: "1:1" });
   assert.equal(r.file.mime, "image/svg+xml");
   assert.equal(r.cost, 0.08);
   assert.equal(r.costSource, "usage");
@@ -136,6 +147,21 @@ test("Recraft: generation, credits as cost, image-to-image for edits", async () 
   const form = calls[1].init.body as FormData;
   assert.equal(form.get("strength"), "0.5");
   assert.equal(form.get("model"), "recraftv4_1_vector");
+});
+
+test("Recraft: pixel sizes become shapes for vector models (the row saved before Dec 12 says 1024x1024)", async () => {
+  const calls = fakeFetch([json({ credits: 80, data: [{ b64_json: SVG.toString("base64") }] }), json({ credits: 35, data: [{ b64_json: PNG.toString("base64") }] })]);
+  await recraftProvider({ model: { ...recraft, settings: { size: "1024x1024" } }, prompt: "x" }, KEY);
+  assert.equal(JSON.parse(String(calls[0].init.body)).size, "1:1");
+  await recraftProvider({ model: { ...recraft, modelId: "recraftv4_1", settings: { size: "1024x1024" } }, prompt: "x" }, KEY);
+  assert.equal(JSON.parse(String(calls[1].init.body)).size, "1024x1024");
+});
+
+test("error text: empty message falls back to the code; billing gets its own hint", () => {
+  assert.match(providerErrorText("Recraft", 400, JSON.stringify({ code: "invalid_request_parameter", message: "" })), /invalid_request_parameter/);
+  const google = providerErrorText("Google", 403, JSON.stringify({ error: { message: "The Gemini API free tier is not available for this project. Please set up billing" } }));
+  assert.match(google, /needs billing turned on/);
+  assert.ok(!/key was refused/.test(google));
 });
 
 test("Recraft: vectorize reads the single `image` object and downloads only from Recraft", async () => {

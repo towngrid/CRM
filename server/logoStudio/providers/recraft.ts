@@ -1,6 +1,6 @@
 // Recraft: vector or raster generation, image-to-image for building on a pick, and Vectorize
 // (PNG → SVG, $0.01). Docs checked Dec 12, 2026: recraft.ai/docs/api-reference.
-import { RECRAFT_VECTORIZE_PRICE } from "@shared/logoStudio";
+import { RECRAFT_VECTORIZE_PRICE, recraftRatio } from "@shared/logoStudio";
 import { downloadImage, fileBlob, fromBase64, readJson } from "./http";
 import { ProviderError, type GenerateRequest, type GenerateResult, type ImageFile, type ImageProvider } from "./types";
 
@@ -15,7 +15,9 @@ export function recraftGenerationBody(req: GenerateRequest): Record<string, unkn
     n: 1,
     response_format: "b64_json",
   };
-  if (req.model.settings.size) body.size = req.model.settings.size;
+  // Vector models take only shapes like "1:1"; pixel sizes are refused. Raster models take either.
+  const size = req.model.modelId.endsWith("_vector") ? recraftRatio(req.model.settings.size) : req.model.settings.size;
+  if (size) body.size = size;
   return body;
 }
 

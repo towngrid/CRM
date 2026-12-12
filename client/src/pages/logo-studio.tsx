@@ -210,7 +210,14 @@ function ModelsCard({ keys }: { keys: NonNullable<Status["keys"]> }) {
                     {LOGO_ROUND_TYPE_LABELS[r]}
                   </label>
                 ))}
-                <span className="text-muted-foreground">Settings: {Object.entries(m.settings).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}</span>
+                {m.provider === "openai" && m.output === "svg" && (
+                  <label className="flex items-center gap-2">
+                    SVG writer model
+                    <Input className="h-8 w-40" placeholder="empty = PNG" value={m.settings.svgModel ?? ""}
+                      onChange={e => update(i, { settings: { ...m.settings, svgModel: e.target.value.trim() || undefined } })} />
+                  </label>
+                )}
+                <span className="text-muted-foreground">Settings: {Object.entries(m.settings).filter(([k]) => k !== "svgModel").map(([k, v]) => `${k} ${v}`).join(", ") || "none"}</span>
                 <div className="ml-auto flex items-center gap-2">
                   {!saved && <span className="text-xs text-muted-foreground">Save models first to test this one</span>}
                   {saved && !keySet(saved.provider) && <span className="text-xs text-destructive">Key not set in Railway</span>}

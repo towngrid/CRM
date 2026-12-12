@@ -25,7 +25,7 @@ export function openAiUsageCost(usage: any): number | null {
 
 export function openAiGenerationBody(req: GenerateRequest): Record<string, unknown> {
   const s = req.model.settings;
-  const svg = !!req.wantSvg && req.model.output === "svg";
+  const svg = openAiSvgReady(req);
   const body: Record<string, unknown> = {
     model: req.model.modelId,
     prompt: req.prompt,
@@ -34,7 +34,14 @@ export function openAiGenerationBody(req: GenerateRequest): Record<string, unkno
   };
   if (s.size) body.size = s.size;
   if (s.quality) body.quality = s.quality;
+  // OpenAI needs a second model to write the SVG (svg.model); it publishes no list of allowed ones.
+  if (svg) body.svg = { model: s.svgModel, ...(s.svgEffort ? { reasoning: { effort: s.svgEffort } } : {}) };
   return body;
+}
+
+/** SVG only when it's wanted, the row says svg, and an SVG writer model is filled in. */
+export function openAiSvgReady(req: GenerateRequest): boolean {
+  return !!req.wantSvg && req.model.output === "svg" && !!req.model.settings.svgModel?.trim();
 }
 
 export const openAiProvider: ImageProvider = async (req, apiKey) => {
@@ -57,6 +64,9 @@ export const openAiProvider: ImageProvider = async (req, apiKey) => {
       signal: req.signal,
     });
   } else {
+    if (req.wantSvg && req.model.output === "svg" && !openAiSvgReady(req)) {
+      notes.push("Made a PNG: OpenAI needs an \"SVG writer model\" filled in on the Models page before it makes SVG.");
+    }
     res = await fetch(`${BASE}/images/generations`, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },

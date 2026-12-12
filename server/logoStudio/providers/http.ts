@@ -8,11 +8,17 @@ export function providerErrorText(provider: string, status: number, body: string
   let detail = body;
   try {
     const json = JSON.parse(body);
-    detail = json?.error?.message ?? json?.message ?? json?.detail ?? json?.code ?? body;
-    if (typeof detail !== "string") detail = JSON.stringify(detail);
+    // Some providers send an empty message with only a code (Recraft: {"code": "...", "message": ""}).
+    const pick = (v: unknown) => (typeof v === "string" ? v.trim() : v) || undefined;
+    const found = pick(json?.error?.message) ?? pick(json?.message) ?? pick(json?.detail) ??
+      pick(json?.error?.code) ?? pick(json?.code) ?? pick(typeof json?.error === "string" ? json.error : undefined);
+    detail = found === undefined ? body : typeof found === "string" ? found : JSON.stringify(found);
   } catch { /* not JSON */ }
   detail = detail.replace(/\s+/g, " ").trim().slice(0, MAX_ERROR_TEXT);
-  const hint = status === 401 || status === 403 ? " (the API key was refused: check the Railway variable)"
+  const hint = /billing|paid tier|free tier/i.test(detail) ? " (the account needs billing turned on)"
+    : /not_enough_credits|insufficient|quota/i.test(detail) ? " (no credit left on the account)"
+    : status === 401 ? " (the API key was refused: check the Railway variable)"
+    : status === 403 ? " (access refused)"
     : status === 429 ? " (rate limit or no credit left on the account)"
     : status === 404 ? " (model id not found: check it on the Models page)"
     : "";

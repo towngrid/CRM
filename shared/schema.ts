@@ -814,3 +814,118 @@ export const clientSnapshots = pgTable("client_snapshots", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, table => [index("client_snapshots_client_idx").on(table.clientId, table.takenAt)]);
 export type ClientSnapshot = typeof clientSnapshots.$inferSelect;
+
+// Logo Studio (docs/LOGO-STUDIO-SPEC.md, migration 0015). Step 1 uses logo_models, logo_settings
+// and logo_spend; the job tables are created now and filled from step 2 on. Picture files are never
+// stored here, only their storage keys.
+export const logoModels = pgTable("logo_models", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(), // shown to Seann, e.g. "GPT-Image 2.6 Flare"
+  provider: text("provider").notNull(), // openai, google, recraft
+  modelId: text("model_id").notNull(), // the provider's id, e.g. gpt-image-2.6-flare
+  pricePerImage: decimal("price_per_image", { precision: 10, scale: 4 }).notNull().default("0"),
+  active: boolean("active").notNull().default(true),
+  roundTypes: jsonb("round_types").notNull().default(sql`'[]'::jsonb`), // round1, edit, final_touch
+  output: text("output").notNull().default("png"), // svg, png
+  settings: jsonb("settings").notNull().default(sql`'{}'::jsonb`), // size, quality...
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+export type LogoModelRow = typeof logoModels.$inferSelect;
+
+export const logoSettings = pgTable("logo_settings", {
+  id: varchar("id").primaryKey(), // "global"
+  dailyCap: decimal("daily_cap", { precision: 10, scale: 2 }).notNull().default("10"),
+  autoRefundUnhappy: boolean("auto_refund_unhappy").notNull().default(false),
+  freeRounds: integer("free_rounds").notNull().default(2),
+  extra: jsonb("extra").notNull().default(sql`'{}'::jsonb`),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const logoJobs = pgTable("logo_jobs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  contactId: varchar("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+  dealId: varchar("deal_id").references(() => deals.id, { onDelete: "set null" }),
+  source: text("source").notNull(), // logo_maker, client, internal, prospect_demo
+  businessName: text("business_name").notNull(),
+  logoType: text("logo_type"),
+  stage: text("stage").notNull().default("questionnaire"),
+  questionnaire: jsonb("questionnaire").notNull().default(sql`'{}'::jsonb`),
+  livingBrief: jsonb("living_brief").notNull().default(sql`'{}'::jsonb`),
+  lockedItems: jsonb("locked_items").notNull().default(sql`'{}'::jsonb`),
+  roundsUsed: integer("rounds_used").notNull().default(0),
+  paymentStatus: text("payment_status").notNull().default("free"), // free, paid, get_seen, refunded
+  paidAt: timestamp("paid_at"),
+  stripeCheckoutId: text("stripe_checkout_id"),
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
+  filesSentAt: timestamp("files_sent_at"),
+  refundStatus: text("refund_status"), // requested, approved, refunded, declined
+  logoStars: integer("logo_stars"),
+  experienceStars: integer("experience_stars"),
+  needsSeann: boolean("needs_seann").notNull().default(false),
+  needsSeannReason: text("needs_seann_reason"),
+  expiresAt: timestamp("expires_at"),
+  aiCost: decimal("ai_cost", { precision: 10, scale: 4 }).notNull().default("0"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, table => [index("logo_jobs_stage_idx").on(table.stage), index("logo_jobs_contact_idx").on(table.contactId)]);
+
+export const logoRounds = pgTable("logo_rounds", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  jobId: varchar("job_id").notNull().references(() => logoJobs.id, { onDelete: "cascade" }),
+  roundNumber: integer("round_number").notNull(),
+  kind: text("kind").notNull(), // round1, edit, final_touch
+  pickedConceptId: varchar("picked_concept_id"),
+  lockIn: jsonb("lock_in"),
+  comment: text("comment"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, table => [index("logo_rounds_job_idx").on(table.jobId, table.roundNumber)]);
+
+export const logoConcepts = pgTable("logo_concepts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  roundId: varchar("round_id").notNull().references(() => logoRounds.id, { onDelete: "cascade" }),
+  jobId: varchar("job_id").notNull().references(() => logoJobs.id, { onDelete: "cascade" }),
+  modelId: varchar("model_id").references(() => logoModels.id, { onDelete: "set null" }),
+  modelName: text("model_name").notNull(),
+  prompt: text("prompt").notNull(),
+  referenceConceptId: varchar("reference_concept_id"),
+  files: jsonb("files").notNull().default(sql`'{}'::jsonb`), // raw, vector, cleaned, preview: storage keys
+  qa: jsonb("qa"),
+  picked: boolean("picked").notNull().default(false),
+  hidden: boolean("hidden").notNull().default(false),
+  cost: decimal("cost", { precision: 10, scale: 4 }).notNull().default("0"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, table => [index("logo_concepts_round_idx").on(table.roundId), index("logo_concepts_job_idx").on(table.jobId)]);
+
+export const logoEvents = pgTable("logo_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  jobId: varchar("job_id").notNull().references(() => logoJobs.id, { onDelete: "cascade" }),
+  at: timestamp("at").defaultNow().notNull(),
+  kind: text("kind").notNull(),
+  details: jsonb("details"),
+}, table => [index("logo_events_job_idx").on(table.jobId, table.at)]);
+
+export const logoFeedback = pgTable("logo_feedback", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  jobId: varchar("job_id").notNull().references(() => logoJobs.id, { onDelete: "cascade" }),
+  logoStars: integer("logo_stars"),
+  experienceStars: integer("experience_stars"),
+  comment: text("comment"),
+  whyNotToday: text("why_not_today"), // price, not_happy_yet, just_looking, other
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, table => [index("logo_feedback_job_idx").on(table.jobId)]);
+
+// One row per paid AI call, for the daily spending cap and cost reports.
+export const logoSpend = pgTable("logo_spend", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  at: timestamp("at").defaultNow().notNull(),
+  modelId: varchar("model_id").references(() => logoModels.id, { onDelete: "set null" }),
+  modelName: text("model_name").notNull(),
+  jobId: varchar("job_id").references(() => logoJobs.id, { onDelete: "set null" }),
+  purpose: text("purpose").notNull(), // test, concept, qa, vectorize, prompt
+  cost: decimal("cost", { precision: 10, scale: 4 }).notNull().default("0"),
+  seconds: real("seconds"),
+  ok: boolean("ok").notNull(),
+  error: text("error"),
+}, table => [index("logo_spend_at_idx").on(table.at)]);

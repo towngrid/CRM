@@ -1,0 +1,86 @@
+// Recraft: vector or raster generation, image-to-image for building on a pick, and Vectorize
+// (PNG → SVG, $0.01). Docs checked Dec 12, 2026: recraft.ai/docs/api-reference.
+import { RECRAFT_VECTORIZE_PRICE } from "@shared/logoStudio";
+import { downloadImage, fileBlob, fromBase64, readJson } from "./http";
+import { ProviderError, type GenerateRequest, type GenerateResult, type ImageFile, type ImageProvider } from "./types";
+
+const BASE = "https://external.api.recraft.ai/v1";
+/** Recraft's result links are on its own hosts; nothing else is downloaded. */
+const RESULT_HOSTS = ["recraft.ai"];
+
+export function recraftGenerationBody(req: GenerateRequest): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    prompt: req.prompt,
+    model: req.model.modelId,
+    n: 1,
+    response_format: "b64_json",
+  };
+  if (req.model.settings.size) body.size = req.model.settings.size;
+  return body;
+}
+
+/** Recraft credits → dollars ($1 = 1,000 API units), or null when the reply has none. */
+export function recraftCreditsCost(credits: unknown): number | null {
+  const n = Number(credits);
+  return Number.isFinite(n) && n > 0 ? n / 1000 : null;
+}
+
+async function pictureFrom(entry: any, signal?: AbortSignal): Promise<ImageFile> {
+  if (typeof entry?.b64_json === "string" && entry.b64_json) return fromBase64(entry.b64_json);
+  if (typeof entry?.url === "string" && entry.url) return downloadImage(entry.url, RESULT_HOSTS, signal);
+  throw new ProviderError("Recraft's reply had no picture in it.");
+}
+
+export const recraftProvider: ImageProvider = async (req, apiKey) => {
+  const notes: string[] = [];
+  let res: Response;
+  if (req.reference) {
+    const form = new FormData();
+    form.append("prompt", req.prompt);
+    form.append("model", req.model.modelId);
+    form.append("n", "1");
+    form.append("strength", String(req.model.settings.strength ?? 0.5));
+    form.append("response_format", "b64_json");
+    form.append("image", fileBlob(req.reference), "reference.png");
+    res = await fetch(`${BASE}/images/imageToImage`, {
+      method: "POST", headers: { Authorization: `Bearer ${apiKey}` }, body: form, signal: req.signal,
+    });
+  } else {
+    res = await fetch(`${BASE}/images/generations`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify(recraftGenerationBody(req)),
+      signal: req.signal,
+    });
+  }
+  const json = await readJson("Recraft", res);
+  const file = await pictureFrom(json?.data?.[0], req.signal);
+  const credits = recraftCreditsCost(json?.credits);
+  return {
+    file,
+    modelName: req.model.name,
+    cost: credits ?? req.model.pricePerImage,
+    costSource: credits == null ? "price_list" : "usage",
+    notes,
+  };
+};
+
+/** PNG/JPEG/WEBP → SVG with Recraft Vectorize (standard version). */
+export async function recraftVectorize(input: ImageFile, apiKey: string, signal?: AbortSignal): Promise<Omit<GenerateResult, "modelName">> {
+  const form = new FormData();
+  form.append("file", fileBlob(input), "picture.png");
+  form.append("response_format", "b64_json");
+  const res = await fetch(`${BASE}/images/vectorize`, {
+    method: "POST", headers: { Authorization: `Bearer ${apiKey}` }, body: form, signal,
+  });
+  const json = await readJson("Recraft Vectorize", res);
+  // Vectorize answers with one `image` object, not a `data` list.
+  const file = await pictureFrom(json?.image ?? json?.data?.[0], signal);
+  const credits = recraftCreditsCost(json?.credits);
+  return {
+    file,
+    cost: credits ?? RECRAFT_VECTORIZE_PRICE,
+    costSource: credits == null ? "price_list" : "usage",
+    notes: file.mime === "image/svg+xml" ? [] : ["Vectorize did not return an SVG."],
+  };
+}

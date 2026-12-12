@@ -26,7 +26,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Award,
+  Palette,
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 
 const navigation = [
   { name: "Dashboard",       href: "/",                   icon: BarChart3 },
@@ -50,6 +52,14 @@ const adminNavigation = [
 export default function Sidebar() {
   const [location] = useLocation();
   const { user } = useAuth();
+  // Logo Studio shows only for admins and only when ENABLE_LOGO_STUDIO is "on".
+  const logoStudio = useQuery<{ enabled: boolean }>({
+    queryKey: ["/api/logo-studio/status"],
+    enabled: user?.role === "admin",
+  });
+  const adminItems = logoStudio.data?.enabled
+    ? [{ name: "Logo Studio", href: "/logo-studio", icon: Palette }, ...adminNavigation]
+    : adminNavigation;
 
   const userChangedSidebar = useRef(false);
   const [collapsed, setCollapsed] = useState(() => {
@@ -133,7 +143,7 @@ export default function Sidebar() {
               </p>
             </div>
             {collapsed && <div className="pt-2 border-t border-border mx-1" />}
-            {adminNavigation.map((item) => {
+            {adminItems.map((item) => {
               const Icon = item.icon;
               const isActive = location === item.href || (item.href === "/clients" && location.startsWith("/clients/"));
 

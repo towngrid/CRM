@@ -23,6 +23,7 @@ import DealWorkspace from "@/pages/deal-workspace";
 import PayrollDetail from "@/pages/payroll-detail";
 import BusinessSearch from "@/pages/business-search";
 import PreVisitBrief from "@/pages/previsit-brief";
+import LogoStudioPage from "@/pages/logo-studio";
 import Sidebar from "@/components/layout/sidebar";
 
 function LegacyDiscoveryRedirect() {
@@ -102,6 +103,7 @@ function Router() {
           <Route path="/settings" component={Settings} />
           <Route path="/admin/users" component={AdminUsers} />
           <Route path="/admin/sequence-test" component={AdminSequenceTest} />
+          <Route path="/logo-studio" component={LogoStudioPage} />
           <Route component={NotFound} />
         </Switch>
       </div>

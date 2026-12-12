@@ -40,6 +40,7 @@ import { registerClientRoutes } from "./clients";
 import { registerTestCustomerRoutes, testBusinessEmail } from "./testCustomer";
 import { registerQuestionnaireRoutes } from "./questionnaireLink";
 import { registerClientSnapshotRoutes } from "./clientSnapshots";
+import { registerLogoStudioRoutes } from "./logoStudio/routes";
 import { getConnection as getGmailConnection, rememberTestThread, sendThroughGmail, testRecipientAllowed } from "./outreach/gmail";
 import { getOutreachSettings, unsubscribeUrl } from "./outreach/safety";
 import { outreachFooter } from "@shared/outreach";
@@ -203,6 +204,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerTestCustomerRoutes(app, isAdmin);
   registerQuestionnaireRoutes(app, isAuthenticated);
   registerClientSnapshotRoutes(app, isAuthenticated);
+  registerLogoStudioRoutes(app, isAdmin);
 
   // Helper function to get user ID or null for admin (admin sees all data)
   const getUserIdForQuery = (user: any): string | null => {

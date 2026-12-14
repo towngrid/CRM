@@ -16,7 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { ArrowDown, ArrowUp, CheckCircle2, Download, FlaskConical, Loader2, Plus, Trash2, XCircle } from "lucide-react";
 import {
-  LOGO_OUTPUTS, LOGO_PROVIDERS, LOGO_PROVIDER_LABELS, LOGO_ROUND_TYPES, LOGO_ROUND_TYPE_LABELS,
+  LOGO_OUTPUTS, LOGO_OUTPUT_LABELS, LOGO_PROVIDERS, LOGO_PROVIDER_LABELS, LOGO_ROUND_TYPES, LOGO_ROUND_TYPE_LABELS,
   RECRAFT_VECTORIZE_PRICE, SAMPLE_TEST_PROMPT, formatCost, type LogoModel, type LogoProvider, type LogoRoundType,
 } from "@shared/logoStudio";
 
@@ -197,7 +197,7 @@ function ModelsCard({ keys }: { keys: NonNullable<Status["keys"]> }) {
                   <Label>New designs come back as</Label>
                   <Select value={m.output} onValueChange={v => update(i, { output: v as DraftModel["output"] })}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>{LOGO_OUTPUTS.map(o => <SelectItem key={o} value={o}>{o.toUpperCase()}</SelectItem>)}</SelectContent>
+                    <SelectContent>{LOGO_OUTPUTS.map(o => <SelectItem key={o} value={o}>{LOGO_OUTPUT_LABELS[o]}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
               </div>
@@ -251,6 +251,7 @@ function TestPanel({ model, onClose }: { model: LogoModel; onClose: () => void }
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<TestResult | null>(null);
   const [vector, setVector] = useState<TestResult | null>(null);
+  const autoVectorize = model.output === "png_vectorize";
   const boxRef = useRef<HTMLDivElement>(null);
   // Bring the test box into view as soon as it opens.
   useEffect(() => { boxRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, []);
@@ -264,12 +265,16 @@ function TestPanel({ model, onClose }: { model: LogoModel; onClose: () => void }
     mutationFn: async (): Promise<TestResult> => (await apiRequest("POST", `/api/logo-studio/models/${model.id}/test`, {
       prompt, reference: reference?.base64 ?? null,
     })).json(),
-    onSuccess: (data) => { setResult(data); setVector(null); setConfirming(false); afterSpend(); },
+    onSuccess: (data) => {
+      setResult(data); setVector(null); setConfirming(false); afterSpend();
+      // "PNG, then SVG with Recraft Vectorize" models get their SVG straight away (already in the price shown).
+      if (autoVectorize && data.picture.mime !== "image/svg+xml") vectorize.mutate(data.picture.base64);
+    },
     onError: (e) => { setConfirming(false); afterSpend(); toast({ title: "Test failed", description: errorText(e), variant: "destructive" }); },
   });
 
   const vectorize = useMutation({
-    mutationFn: async (): Promise<TestResult> => (await apiRequest("POST", "/api/logo-studio/vectorize-test", { picture: result!.picture.base64 })).json(),
+    mutationFn: async (picture: string): Promise<TestResult> => (await apiRequest("POST", "/api/logo-studio/vectorize-test", { picture })).json(),
     onSuccess: (data) => { setVector(data); afterSpend(); },
     onError: (e) => { afterSpend(); toast({ title: "Vectorize failed", description: errorText(e), variant: "destructive" }); },
   });
@@ -301,7 +306,7 @@ function TestPanel({ model, onClose }: { model: LogoModel; onClose: () => void }
         <Button onClick={() => setConfirming(true)} disabled={run.isPending || prompt.trim().length < 5}>Make one test picture…</Button>
       ) : (
         <div className="flex flex-wrap items-center gap-3 rounded-md bg-muted p-3 text-sm">
-          <span>This makes one picture with {model.name}{reference ? " (building on your picture)" : ""} and costs about <b>{formatCost(model.pricePerImage)}</b>. It counts toward today's cap.</span>
+          <span>This makes one picture with {model.name}{reference ? " (building on your picture)" : ""} and costs about <b>{formatCost(model.pricePerImage)}</b>{autoVectorize ? <> plus {formatCost(RECRAFT_VECTORIZE_PRICE)} to turn it into SVG with Recraft Vectorize</> : null}. It counts toward today's cap.</span>
           <Button size="sm" onClick={() => run.mutate()} disabled={run.isPending}>
             {run.isPending ? <><Loader2 className="h-4 w-4 mr-1 animate-spin" />Making it (can take a minute)…</> : "Run it"}
           </Button>
@@ -312,13 +317,14 @@ function TestPanel({ model, onClose }: { model: LogoModel; onClose: () => void }
         {result && (
           <ResultBox result={result} title={result.edit ? "Built on your picture" : "New design"} fileName={`test-${model.modelId}`}>
             {result.picture.mime !== "image/svg+xml" && !vector && (
-              <Button size="sm" variant="outline" onClick={() => vectorize.mutate()} disabled={vectorize.isPending}>
+              <Button size="sm" variant="outline" onClick={() => vectorize.mutate(result.picture.base64)} disabled={vectorize.isPending}>
                 {vectorize.isPending ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null}
                 Turn into SVG with Recraft Vectorize ({formatCost(RECRAFT_VECTORIZE_PRICE)})
               </Button>
             )}
           </ResultBox>
         )}
+        {vectorize.isPending && autoVectorize && <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Turning it into SVG with Recraft Vectorize…</div>}
         {vector && <ResultBox result={vector} title="Vectorized (SVG)" fileName={`test-${model.modelId}-vector`} />}
       </div>
     </div>

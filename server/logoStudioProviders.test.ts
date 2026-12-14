@@ -14,7 +14,8 @@ const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10
 const KEY = "test-key-not-real";
 
 const model = (i: number, extra: Partial<LogoModel> = {}): LogoModel => ({ ...DEFAULT_LOGO_MODELS[i], id: `m${i}`, sortOrder: i, ...extra });
-const [openai, gemini, recraft] = [model(0), model(1), model(2)];
+// These tests check the SVG paths, so they ask for SVG even where the starting list now says PNG + Vectorize.
+const [openai, gemini, recraft] = [model(0, { output: "svg" }), model(1, { output: "svg" }), model(2)];
 
 type Call = { url: string; init: RequestInit };
 const realFetch = globalThis.fetch;

@@ -24,8 +24,14 @@ export const LOGO_ROUND_TYPE_LABELS: Record<LogoRoundType, string> = {
   final_touch: "Final touch (colors)",
 };
 
-export const LOGO_OUTPUTS = ["svg", "png"] as const;
+export const LOGO_OUTPUTS = ["svg", "png", "png_vectorize"] as const;
 export type LogoOutput = typeof LOGO_OUTPUTS[number];
+/** How each output choice reads on the Models page. */
+export const LOGO_OUTPUT_LABELS: Record<LogoOutput, string> = {
+  svg: "SVG",
+  png: "PNG only",
+  png_vectorize: "PNG, then SVG with Recraft Vectorize",
+};
 
 export type LogoModelSettings = {
   size?: string;          // OpenAI / Recraft, e.g. 1024x1024
@@ -76,12 +82,12 @@ export type LogoModelInput = Omit<LogoModel, "id" | "sortOrder">;
 export const DEFAULT_LOGO_MODELS: LogoModelInput[] = [
   {
     name: "GPT-Image 2.6 Flare", provider: "openai", modelId: "gpt-image-2.6-flare",
-    pricePerImage: 0.06, active: true, roundTypes: ["round1", "edit", "final_touch"], output: "svg",
+    pricePerImage: 0.06, active: true, roundTypes: ["round1", "edit", "final_touch"], output: "png_vectorize",
     settings: { size: "1024x1024", quality: "medium" },
   },
   {
     name: "Nano Banana 3", provider: "google", modelId: "gemini-nano-banana-3",
-    pricePerImage: 0.0504, active: true, roundTypes: ["round1", "edit", "final_touch"], output: "png",
+    pricePerImage: 0.0504, active: true, roundTypes: ["round1", "edit", "final_touch"], output: "png_vectorize",
     settings: { aspectRatio: "1:1" },
   },
   {
@@ -98,12 +104,12 @@ export const DEFAULT_LOGO_MODELS: LogoModelInput[] = [
   {
     // Spec B6: PNG only, no image-to-image, so round 1 only; off until the bake-off shows it's as good.
     name: "Recraft V4.1 Flash V2 (round 1 only)", provider: "recraft", modelId: "recraftv4_1_flash_v2",
-    pricePerImage: 0.007, active: false, roundTypes: ["round1"], output: "png",
+    pricePerImage: 0.007, active: false, roundTypes: ["round1"], output: "png_vectorize",
     settings: { size: "1:1" },
   },
   {
     name: "GPT-Image 2.6 Sunburst (spare)", provider: "openai", modelId: "gpt-image-2.6-sunburst",
-    pricePerImage: 0.1, active: false, roundTypes: ["round1", "edit", "final_touch"], output: "png",
+    pricePerImage: 0.1, active: false, roundTypes: ["round1", "edit", "final_touch"], output: "png_vectorize",
     settings: { size: "1024x1024", quality: "medium" },
   },
 ];

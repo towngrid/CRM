@@ -130,10 +130,31 @@ test("Gemini: prefers the SVG over the PNG preview; no picture is an error", asy
   await assert.rejects(geminiProvider({ model: gemini, prompt: "x" }, KEY), /no picture/);
 });
 
-test("Recraft: generation, credits as cost, image-to-image for edits", async () => {
+test("Recraft: vector and Flash models refuse to edit a picture, before any call", async () => {
+  const calls = fakeFetch([]);
+  for (const m of [recraft, model(3), model(4)]) {
+    await assert.rejects(
+      recraftProvider({ model: m, prompt: "bluer", reference: { bytes: PNG, mime: "image/png" } }, KEY),
+      (e: any) => e instanceof ProviderError && /can't edit a picture/.test(e.message) && /Nothing was charged/.test(e.message),
+    );
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("Recraft: starting list has V4.1 Vector, Pro Vector (final touch) and Flash V2 (round 1 only, off)", () => {
+  const byId = Object.fromEntries(DEFAULT_LOGO_MODELS.map(m => [m.modelId, m]));
+  assert.equal(byId.recraftv4_1_vector.pricePerImage, 0.08);
+  assert.deepEqual(byId.recraftv4_1_pro_vector.roundTypes, ["final_touch"]);
+  assert.equal(byId.recraftv4_1_pro_vector.pricePerImage, 0.3);
+  assert.equal(byId.recraftv4_1_flash_v2.active, false);
+  assert.deepEqual(byId.recraftv4_1_flash_v2.roundTypes, ["round1"]);
+  assert.equal(byId.recraftv4_1_flash_v2.pricePerImage, 0.007);
+});
+
+test("Recraft: generation, credits as cost, image-to-image on the raster model", async () => {
   const calls = fakeFetch([
     json({ created: 1, credits: 80, data: [{ b64_json: SVG.toString("base64") }] }),
-    json({ created: 1, credits: 80, data: [{ b64_json: SVG.toString("base64") }] }),
+    json({ created: 1, credits: 35, data: [{ b64_json: PNG.toString("base64") }] }),
   ]);
   const r = await recraftProvider({ model: recraft, prompt: "a logo" }, KEY);
   assert.equal(calls[0].url, "https://external.api.recraft.ai/v1/images/generations");
@@ -142,11 +163,11 @@ test("Recraft: generation, credits as cost, image-to-image for edits", async () 
   assert.equal(r.cost, 0.08);
   assert.equal(r.costSource, "usage");
 
-  await recraftProvider({ model: recraft, prompt: "bluer", reference: { bytes: PNG, mime: "image/png" } }, KEY);
+  await recraftProvider({ model: { ...recraft, modelId: "recraftv4_1" }, prompt: "bluer", reference: { bytes: PNG, mime: "image/png" } }, KEY);
   assert.equal(calls[1].url, "https://external.api.recraft.ai/v1/images/imageToImage");
   const form = calls[1].init.body as FormData;
   assert.equal(form.get("strength"), "0.5");
-  assert.equal(form.get("model"), "recraftv4_1_vector");
+  assert.equal(form.get("model"), "recraftv4_1");
 });
 
 test("Recraft: pixel sizes become shapes for vector models (the row saved before Dec 12 says 1024x1024)", async () => {

@@ -90,6 +90,18 @@ export const DEFAULT_LOGO_MODELS: LogoModelInput[] = [
     settings: { size: "1:1", strength: 0.5 },
   },
   {
+    // Spec B6: finer detail at $0.30, for the final touch and Design Sessions only.
+    name: "Recraft V4.1 Pro Vector", provider: "recraft", modelId: "recraftv4_1_pro_vector",
+    pricePerImage: 0.3, active: true, roundTypes: ["final_touch"], output: "svg",
+    settings: { size: "1:1" },
+  },
+  {
+    // Spec B6: PNG only, no image-to-image, so round 1 only; off until the bake-off shows it's as good.
+    name: "Recraft V4.1 Flash V2 (round 1 only)", provider: "recraft", modelId: "recraftv4_1_flash_v2",
+    pricePerImage: 0.007, active: false, roundTypes: ["round1"], output: "png",
+    settings: { size: "1:1" },
+  },
+  {
     name: "GPT-Image 2.6 Sunburst (spare)", provider: "openai", modelId: "gpt-image-2.6-sunburst",
     pricePerImage: 0.1, active: false, roundTypes: ["round1", "edit", "final_touch"], output: "png",
     settings: { size: "1024x1024", quality: "medium" },

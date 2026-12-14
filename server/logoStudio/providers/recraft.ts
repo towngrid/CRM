@@ -33,9 +33,24 @@ async function pictureFrom(entry: any, signal?: AbortSignal): Promise<ImageFile>
   throw new ProviderError("Recraft's reply had no picture in it.");
 }
 
+/**
+ * Spec B6: Recraft's image-to-image works only on the raster model. Vector models (and Flash,
+ * which has none) can't edit a picked image; rounds 2+ send the pick as a style reference instead
+ * (built in step 3, once picks are saved in storage with a link). Refused before any call, so free.
+ */
+export function recraftCanEdit(modelId: string): boolean {
+  return !modelId.endsWith("_vector") && !modelId.includes("flash");
+}
+
 export const recraftProvider: ImageProvider = async (req, apiKey) => {
   const notes: string[] = [];
   let res: Response;
+  if (req.reference && !recraftCanEdit(req.model.modelId)) {
+    throw new ProviderError(
+      `${req.model.name} can't edit a picture (Recraft only allows that on its raster model). ` +
+      "In rounds 2–5 it gets the pick as a style reference instead; that arrives in build step 3. Nothing was charged.",
+    );
+  }
   if (req.reference) {
     const form = new FormData();
     form.append("prompt", req.prompt);

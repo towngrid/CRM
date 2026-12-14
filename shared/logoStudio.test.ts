@@ -15,7 +15,12 @@ test("the starting models pass their own rules, with all three providers on in e
   assert.ok(parsed.success, parsed.success ? "" : parsed.error.message);
   const on = DEFAULT_LOGO_MODELS.filter(m => m.active);
   assert.deepEqual(new Set(on.map(m => m.provider)), new Set(["openai", "google", "recraft"]));
-  for (const m of on) assert.deepEqual([...m.roundTypes].sort(), ["edit", "final_touch", "round1"], m.name);
+  // Spec: all three providers work in every round (extra models like Pro Vector can cover fewer).
+  for (const provider of ["openai", "google", "recraft"]) {
+    for (const round of ["round1", "edit", "final_touch"] as const) {
+      assert.ok(on.some(m => m.provider === provider && m.roundTypes.includes(round)), `${provider} in ${round}`);
+    }
+  }
 });
 
 test("key variables are the ones already set on the crm service", () => {

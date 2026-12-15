@@ -388,7 +388,7 @@ export function briefAfterPick(brief: LivingBrief, opts: {
       notYet.push(a.whatsOff ? `${name} (what's off: ${a.whatsOff})` : name);
     }
   }
-  const parts = [`Picked ${opts.modelName}${opts.direction ? `: ${opts.direction}` : ""}.`];
+  const parts = [`Picked ${opts.modelName}${opts.direction ? `: ${opts.direction.replace(/[.\s]+$/, "")}` : ""}.`];
   if (yes.length) parts.push(`Locked: ${yes.join(", ")}.`);
   if (notYet.length) parts.push(`Not yet: ${notYet.join("; ")}.`);
   if (opts.comment) parts.push(`Comment: "${opts.comment}"`);

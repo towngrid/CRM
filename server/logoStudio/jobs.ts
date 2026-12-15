@@ -1,13 +1,19 @@
-// Logo Studio step 2: logo jobs made from the CRM questionnaire, their living brief, and Claude's
-// round 1 prompts. No pictures are made here (rounds are build step 3).
+// Logo Studio: logo jobs made from the CRM questionnaire, their living brief and Claude's round 1
+// prompts (build step 2), and the rounds, picks and lock-in check (build step 3, rounds.ts).
 import type { Express, RequestHandler } from "express";
 import { desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
-import { logoEvents, logoJobs, logoRounds } from "@shared/schema";
+import { logoConcepts, logoEvents, logoJobs, logoRounds } from "@shared/schema";
 import { briefFromQuestionnaire, logoQuestionnaireSchema, type LivingBrief, type LogoQuestionnaire } from "@shared/logoQuestionnaire";
 import { holdSpend, listLogoModels, settleSpend } from "./routes";
-import { PROMPT_WRITER_ESTIMATE, PROMPT_WRITER_MODEL, PromptWriterError, round1Models, writeRound1Prompts, type PromptSet } from "./promptWriter";
+import { PROMPT_WRITER_ESTIMATE, PROMPT_WRITER_MODEL, PromptWriterError, editModels, round1Models, writeRound1Prompts, type PromptSet } from "./promptWriter";
+import { LOCK_ITEMS } from "@shared/logoQuestionnaire";
+import {
+  LAST_ROUND, RoundError, approveConcept, estimateConcepts, pickConcept, retryRound, roundsForJob, startEditRound,
+  startRound1, stopUnfinishedRounds,
+} from "./rounds";
+import { getFile } from "./files";
 
 export const LOGO_JOB_SOURCES = ["internal", "client", "prospect_demo"] as const;
 
@@ -39,7 +45,40 @@ async function roundsStarted(jobId: string): Promise<number> {
   return count;
 }
 
+const lockAnswerSchema = z.object({ answer: z.enum(["yes", "not_yet"]), whatsOff: z.string().trim().max(500).optional() });
+const pickSchema = z.object({
+  conceptId: z.string().min(1),
+  lockIn: z.object(Object.fromEntries(LOCK_ITEMS.map(([k]) => [k, lockAnswerSchema.optional()])) as Record<string, z.ZodOptional<typeof lockAnswerSchema>>).optional(),
+  comment: z.string().trim().max(1000).optional().nullable(),
+});
+
+function roundErrorReply(res: any, error: unknown, what: string) {
+  if (error instanceof RoundError) return res.status(409).json({ message: error.message });
+  console.error(`[Logo Studio] ${what} error:`, error);
+  return res.status(500).json({ message: `Could not ${what}` });
+}
+
 export function registerLogoJobRoutes(app: Express, isAdmin: RequestHandler, requireOn: RequestHandler) {
+  stopUnfinishedRounds().catch(e => console.error("[Logo Studio] restart clean-up error:", e));
+
+  // Picture files, admins only. SVGs are served so they can't run anything.
+  app.get("/api/logo-studio/files/*", isAdmin, requireOn, async (req, res) => {
+    try {
+      const key = String((req.params as any)[0] ?? "");
+      if (!key.startsWith("jobs/")) return res.status(404).end();
+      const file = await getFile(key);
+      if (!file) return res.status(404).end();
+      res.setHeader("Content-Type", file.mime);
+      res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "private, max-age=86400");
+      if (req.query.download) res.setHeader("Content-Disposition", `attachment; filename="${key.split("/").pop()}"`);
+      res.send(file.bytes);
+    } catch (error) {
+      console.error("[Logo Studio] file error:", error);
+      res.status(500).end();
+    }
+  });
   app.get("/api/logo-studio/jobs", isAdmin, requireOn, async (_req, res) => {
     try {
       const rows = await db.select({
@@ -79,13 +118,24 @@ export function registerLogoJobRoutes(app: Express, isAdmin: RequestHandler, req
       const events = await db.select({ at: logoEvents.at, kind: logoEvents.kind }).from(logoEvents)
         .where(eq(logoEvents.jobId, job.id)).orderBy(desc(logoEvents.at)).limit(100);
       const models = await listLogoModels();
+      const sets = await promptSets(job.id);
+      const round1Set = sets.find(s => s.round === 1);
+      const byId = new Map(models.filter(m => m.active).map(m => [m.id, m]));
+      const round1Planned = (round1Set?.prompts ?? []).map(p => byId.get(p.modelId)).filter((m): m is NonNullable<typeof m> => !!m);
+      const edit = editModels(models);
+      const rounds = await roundsForJob(job.id);
       res.json({
         job: { ...job, aiCost: Number(job.aiCost) },
-        promptSets: await promptSets(job.id),
+        promptSets: sets,
         events,
         round1Models: round1Models(models).map(m => ({ id: m.id, name: m.name })),
+        editModels: edit.map(m => ({ id: m.id, name: m.name })),
         promptEstimate: PROMPT_WRITER_ESTIMATE,
-        canEditAnswers: (await roundsStarted(job.id)) === 0,
+        round1Estimate: round1Planned.length ? estimateConcepts(round1Planned, false) : null,
+        editEstimate: edit.length ? estimateConcepts(edit, true) : null,
+        lastRound: LAST_ROUND,
+        rounds,
+        canEditAnswers: rounds.length === 0,
       });
     } catch (error) {
       console.error("[Logo Studio] job load error:", error);
@@ -154,6 +204,61 @@ export function registerLogoJobRoutes(app: Express, isAdmin: RequestHandler, req
       if (cost > 0) await db.update(logoJobs).set({ aiCost: sql`${logoJobs.aiCost} + ${cost}` }).where(eq(logoJobs.id, job.id));
       res.status(502).json({ message: cost > 0 ? `${message} It still cost $${cost.toFixed(3)}.` : message });
     }
+  });
+
+  // Make round 1 from the newest round 1 prompts (paid; the page shows the estimate first).
+  app.post("/api/logo-studio/jobs/:id/rounds/1", isAdmin, requireOn, async (req, res) => {
+    try {
+      const set = (await promptSets(req.params.id)).find(s => s.round === 1);
+      if (!set) return res.status(400).json({ message: "Write the round 1 prompts first." });
+      res.json({ roundId: await startRound1(req.params.id, set) });
+    } catch (error) { roundErrorReply(res, error, "start round 1"); }
+  });
+
+  // Make the next round, built on a picked concept (by default the newest pick). Paid.
+  app.post("/api/logo-studio/jobs/:id/rounds/next", isAdmin, requireOn, async (req, res) => {
+    try {
+      let basis = typeof req.body?.basisConceptId === "string" ? req.body.basisConceptId as string : "";
+      if (!basis) {
+        const [latest] = await db.select({ pick: logoRounds.pickedConceptId }).from(logoRounds)
+          .where(sql`${logoRounds.jobId} = ${req.params.id} and ${logoRounds.pickedConceptId} is not null`)
+          .orderBy(desc(logoRounds.roundNumber)).limit(1);
+        basis = latest?.pick ?? "";
+      }
+      if (!basis) return res.status(400).json({ message: "Pick a favorite first." });
+      res.json({ roundId: await startEditRound(req.params.id, basis) });
+    } catch (error) { roundErrorReply(res, error, "start the round"); }
+  });
+
+  app.post("/api/logo-studio/jobs/:id/rounds/:roundId/retry", isAdmin, requireOn, async (req, res) => {
+    try { res.json({ concepts: await retryRound(req.params.id, req.params.roundId) }); }
+    catch (error) { roundErrorReply(res, error, "make the concepts again"); }
+  });
+
+  app.post("/api/logo-studio/jobs/:id/rounds/:roundId/pick", isAdmin, requireOn, async (req, res) => {
+    const body = pickSchema.safeParse(req.body);
+    if (!body.success) return res.status(400).json({ message: zodMessage(body.error) });
+    try { res.json(await pickConcept(req.params.id, req.params.roundId, body.data.conceptId, body.data.lockIn as any, body.data.comment ?? null)); }
+    catch (error) { roundErrorReply(res, error, "save the pick"); }
+  });
+
+  app.post("/api/logo-studio/jobs/:id/approve", isAdmin, requireOn, async (req, res) => {
+    const conceptId = typeof req.body?.conceptId === "string" ? req.body.conceptId : "";
+    try { await approveConcept(req.params.id, conceptId); res.json({ ok: true }); }
+    catch (error) { roundErrorReply(res, error, "approve the logo"); }
+  });
+
+  // Seann's "Hide from customer" (spec B4). A hidden concept can't be picked.
+  app.patch("/api/logo-studio/jobs/:id/concepts/:conceptId", isAdmin, requireOn, async (req, res) => {
+    if (typeof req.body?.hidden !== "boolean") return res.status(400).json({ message: "Nothing to change." });
+    try {
+      const [c] = await db.update(logoConcepts).set({ hidden: req.body.hidden })
+        .where(sql`${logoConcepts.id} = ${req.params.conceptId} and ${logoConcepts.jobId} = ${req.params.id} and ${logoConcepts.picked} = false`)
+        .returning({ id: logoConcepts.id });
+      if (!c) return res.status(409).json({ message: "A picked concept can't be hidden." });
+      await addEvent(req.params.id, req.body.hidden ? "concept_hidden" : "concept_shown", { conceptId: c.id });
+      res.json({ ok: true });
+    } catch (error) { roundErrorReply(res, error, "change the concept"); }
   });
 
   // Test jobs only: delete with everything attached (rounds, events; spend rows keep their cost).

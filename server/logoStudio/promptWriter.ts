@@ -6,6 +6,7 @@ import { z } from "zod";
 import { briefAsText, type LivingBrief } from "@shared/logoQuestionnaire";
 import { LOGO_PROVIDER_LABELS, type LogoModel } from "@shared/logoStudio";
 import { claudeCostUsd } from "../claudeCost";
+import { ClaudeStepError, claudeJson } from "./claudeJson";
 
 export const PROMPT_WRITER_MODEL = "claude-opus-5-5";
 /** Held against the daily cap while Claude writes; the real cost replaces it. */
@@ -139,4 +140,79 @@ export function withExactName(prompt: string, businessName: string, max: number)
   const rule = ` The name must be spelled exactly: "${businessName}".`;
   if (prompt.includes(businessName)) return prompt.slice(0, max);
   return prompt.slice(0, Math.max(0, max - rule.length)).trimEnd() + rule;
+}
+
+// ---------- Rounds 2–5: one prompt per model, built on the customer's pick (spec A3) ----------
+
+const EDIT_MODE_NOTES: Record<LogoModel["provider"], string> = {
+  openai: "This prompt is sent together with the picked logo as the picture to EDIT. Say what to keep exactly and what to change; don't describe the whole logo again from scratch.",
+  google: "This prompt is sent together with the picked logo as the picture to EDIT. Say what to keep exactly and what to change; don't describe the whole logo again from scratch.",
+  recraft: "This model can't edit a picture: it gets the picked logo only as a STYLE reference and draws a new SVG. So describe the whole logo (layout, icon, lettering, colors) as it should now look, including the changes.",
+};
+
+const EDIT_SYSTEM = `You write prompts for AI image models in TownGrid's Logo Studio. The customer has picked a logo concept (the picture attached) and given feedback. Write one prompt per image model for the next round, built on that pick.
+
+Rules:
+- Everything LOCKED in the brief must stay exactly the same. Work only on what is still open and on the customer's feedback.
+- Spell the business name exactly as given, in double quotes, and say it must be spelled exactly that way.
+- Flat logo on a plain white background: no mockups, no photos, no 3D, no extra words.
+- Never copy another brand or a reference logo.
+- One clean, focused instruction per prompt, under the length limit given.
+- The prompts for different models may try slightly different answers to the feedback, so the customer has a real choice, but all must stay close to the pick.
+- For each prompt also write a short direction for Seann (one sentence, under 20 words) saying what changes.`;
+
+const editOutputSchema = outputSchema;
+
+export type EditFeedback = {
+  round: number;
+  pickDirection: string | null;
+  pickPrompt: string;
+  /** Lock-in answers given with this pick: "yes" or "not_yet", and what's off. */
+  lockIn?: Partial<Record<string, { answer: "yes" | "not_yet"; whatsOff?: string }>>;
+  comment?: string | null;
+};
+
+export function editModels(models: LogoModel[]): LogoModel[] {
+  return models.filter(m => m.active && m.roundTypes.includes("edit") && !m.modelId.includes("flash"));
+}
+
+export async function writeEditPrompts(
+  businessName: string, brief: LivingBrief, models: LogoModel[], pick: { bytes: Buffer; mime: string }, feedback: EditFeedback,
+): Promise<PromptSet> {
+  if (!models.length) throw new PromptWriterError("No model is switched on for rounds 2–5. Tick it on the Models page first.");
+  const modelList = models.map((m, i) =>
+    `${i + 1}. ${m.name} (${LOGO_PROVIDER_LABELS[m.provider]}): 1 prompt, under ${PROMPT_MAX[m.provider]} characters. ${EDIT_MODE_NOTES[m.provider]}`,
+  ).join("\n");
+  const lockLines = Object.entries(feedback.lockIn ?? {}).map(([k, v]) =>
+    `- ${k}: ${v?.answer === "yes" ? "Yes, keep it" : `Not yet${v?.whatsOff ? ` (what's off: ${v.whatsOff})` : ""}`}`);
+  const text = [
+    `LIVING BRIEF\n${briefAsText(brief)}`,
+    `THE PICK (attached), from round ${feedback.round - 1}: ${feedback.pickDirection ?? ""}\nIts prompt was: ${feedback.pickPrompt}`,
+    lockLines.length ? `LOCK-IN CHECK ON THE PICK\n${lockLines.join("\n")}` : "No lock-in answers yet (that check starts after the round 2 pick).",
+    feedback.comment ? `CUSTOMER'S COMMENT: ${feedback.comment}` : "No comment from the customer.",
+    `IMAGE MODELS FOR ROUND ${feedback.round}\n${modelList}\n\nWrite ${models.length} prompts in all, one per model.`,
+  ].join("\n\n");
+  let out;
+  try {
+    out = await claudeJson({
+      system: EDIT_SYSTEM,
+      content: [text, pick],
+      schema: editOutputSchema as unknown as Record<string, unknown>,
+      check: answerSchema,
+      effort: "medium",
+      maxTokens: 16000,
+      what: "writing the prompts",
+    });
+  } catch (error) {
+    if (error instanceof ClaudeStepError) throw Object.assign(new PromptWriterError(error.message), { cost: error.cost });
+    throw error;
+  }
+  const prompts: WrittenPrompt[] = [];
+  models.forEach((m, i) => {
+    const c = out.value.concepts.find(x => x.model_number === i + 1);
+    if (c) prompts.push({ modelId: m.id, modelName: m.name, provider: m.provider, direction: c.direction, prompt: withExactName(c.prompt, businessName, PROMPT_MAX[m.provider]) });
+  });
+  const missing = models.filter(m => !prompts.some(p => p.modelId === m.id));
+  if (missing.length) throw Object.assign(new PromptWriterError(`Claude wrote no prompt for ${missing.map(m => m.name).join(", ")}.`), { cost: out.cost });
+  return { round: feedback.round, at: new Date().toISOString(), claudeModel: out.model, cost: out.cost, seconds: out.seconds, prompts, notes: out.value.notes };
 }

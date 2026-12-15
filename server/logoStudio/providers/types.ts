@@ -9,6 +9,15 @@ export type GenerateRequest = {
   prompt: string;
   /** A picked concept (PNG) to build on. When set, the adapter edits instead of starting fresh. */
   reference?: ImageFile;
+  /**
+   * Recraft vector models can't edit a picture (spec B6): rounds 2+ send the pick here instead, as a
+   * style reference (sent inline as a data URL, so no public link is needed).
+   */
+  styleReference?: ImageFile;
+  /** "precise" once the feel is locked; Recraft's default is "flexible". */
+  styleMatch?: "flexible" | "precise";
+  /** Exact brand colors (#RRGGBB) to send as Recraft controls when the colors are locked. */
+  colors?: string[];
   /** Ask for SVG when the model can give it on this kind of call; otherwise PNG. */
   wantSvg?: boolean;
   signal?: AbortSignal;

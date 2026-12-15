@@ -120,6 +120,13 @@
       "when": 1797358693658,
       "tag": "0016_logo_studio_b9_b10",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797375290645,
+      "tag": "0017_logo_studio_rounds",
+      "breakpoints": true
     }
   ]
 }

@@ -18,7 +18,21 @@ export function recraftGenerationBody(req: GenerateRequest): Record<string, unkn
   // Vector models take only shapes like "1:1"; pixel sizes are refused. Raster models take either.
   const size = req.model.modelId.endsWith("_vector") ? recraftRatio(req.model.settings.size) : req.model.settings.size;
   if (size) body.size = size;
+  if (req.styleReference) {
+    // Recraft docs (styles, Dec 15, 2026): PNG/JPG/WEBP, URLs or data URLs, every V4.1 model but Flash V2.
+    body.style_reference_urls = [`data:${req.styleReference.mime};base64,${req.styleReference.bytes.toString("base64")}`];
+    if (req.styleMatch) body.style_match = req.styleMatch;
+  }
+  const rgb = (req.colors ?? []).map(hexToRgb).filter((c): c is [number, number, number] => !!c).slice(0, 10);
+  if (rgb.length) body.controls = { colors: rgb.map(c => ({ rgb: c })), background_color: { rgb: [255, 255, 255] } };
   return body;
+}
+
+export function hexToRgb(hex: string): [number, number, number] | null {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
 /** Recraft credits → dollars ($1 = 1,000 API units), or null when the reply has none. */
@@ -45,10 +59,13 @@ export function recraftCanEdit(modelId: string): boolean {
 export const recraftProvider: ImageProvider = async (req, apiKey) => {
   const notes: string[] = [];
   let res: Response;
+  if (req.styleReference && req.model.modelId.includes("flash")) {
+    throw new ProviderError(`${req.model.name} can't take a style reference, so it can't work on rounds 2–5. Nothing was charged.`);
+  }
   if (req.reference && !recraftCanEdit(req.model.modelId)) {
     throw new ProviderError(
       `${req.model.name} can't edit a picture (Recraft only allows that on its raster model). ` +
-      "In rounds 2–5 it gets the pick as a style reference instead; that arrives in build step 3. Nothing was charged.",
+      "In rounds 2–5 it gets the pick as a style reference instead. Nothing was charged.",
     );
   }
   if (req.reference) {

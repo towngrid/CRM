@@ -1,5 +1,5 @@
-// Logo Studio step 2: start a logo job from the questionnaire, see its living brief, and have Claude
-// write the round 1 prompts. Pictures come in build step 3.
+// Logo Studio: start a logo job from the questionnaire, see its living brief, have Claude write the
+// round 1 prompts (build step 2), and make the rounds (build step 3, RoundsPanel).
 import { Fragment, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -17,6 +17,7 @@ import { ArrowLeft, Copy, Loader2, Sparkles, Trash2 } from "lucide-react";
 import { EMPTY_QUESTIONNAIRE, QuestionnaireForm, type QuestionnaireDraft } from "@/components/logo-studio/questionnaire-form";
 import { LOCK_ITEMS, briefAsText, type LivingBrief } from "@shared/logoQuestionnaire";
 import { formatCost } from "@shared/logoStudio";
+import { RoundsPanel, type Round } from "@/components/logo-studio/rounds-panel";
 
 type PromptSet = {
   round: number; at: string; claudeModel: string; cost: number; seconds: number; notes: string;
@@ -30,7 +31,12 @@ type JobData = {
   promptSets: PromptSet[];
   events: { at: string; kind: string }[];
   round1Models: { id: string; name: string }[];
+  editModels: { id: string; name: string }[];
   promptEstimate: number;
+  round1Estimate: { typical: number; max: number } | null;
+  editEstimate: { typical: number; max: number } | null;
+  lastRound: number;
+  rounds: Round[];
   canEditAnswers: boolean;
 };
 
@@ -38,7 +44,9 @@ export const SOURCE_LABELS: Record<string, string> = {
   internal: "Internal", client: "Client", prospect_demo: "Prospect demo", logo_maker: "Logo Maker",
 };
 const EVENT_LABELS: Record<string, string> = {
-  created: "Job started", answers_changed: "Answers changed", notes_changed: "Seann's notes changed", prompts_written: "Claude wrote round 1 prompts",
+  created: "Job started", answers_changed: "Answers changed", notes_changed: "Seann's notes changed", prompts_written: "Claude wrote prompts",
+  round_started: "Round started", round_done: "Round finished", round_stopped: "Round stopped", round_retry: "Unfinished concepts made again",
+  picked: "Favorite picked", approved: "Approved: \"Yes, that's it\"", concept_hidden: "Concept hidden", concept_shown: "Concept shown again",
 };
 
 function errorText(error: unknown): string {
@@ -97,7 +105,10 @@ function JobView({ id }: { id: string }) {
   const { toast } = useToast();
   const [, navigate] = useLocation();
   const key = [`/api/logo-studio/jobs/${id}`];
-  const data = useQuery<JobData>({ queryKey: key });
+  const data = useQuery<JobData>({
+    queryKey: key,
+    refetchInterval: (q) => ((q.state.data as JobData | undefined)?.rounds?.some(r => r.status === "running") ? 3000 : false),
+  });
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [notes, setNotes] = useState<string | null>(null);
@@ -131,7 +142,8 @@ function JobView({ id }: { id: string }) {
 
   if (data.isLoading) return <p>Loading…</p>;
   if (!data.data) return <p className="text-destructive">{errorText(data.error)}</p>;
-  const { job, promptSets, events, round1Models, promptEstimate, canEditAnswers } = data.data;
+  const { job, events, round1Models, promptEstimate, canEditAnswers, rounds } = data.data;
+  const promptSets = data.data.promptSets.filter(s => s.round === 1);
   const brief = job.livingBrief;
 
   if (editing) {
@@ -197,16 +209,20 @@ function JobView({ id }: { id: string }) {
         </Card>
       </div>
 
+      <RoundsPanel jobId={job.id} stage={job.stage} brief={brief} rounds={rounds} lastRound={data.data.lastRound}
+        hasRound1Prompts={promptSets.length > 0} round1Estimate={data.data.round1Estimate} editEstimate={data.data.editEstimate}
+        editModelNames={data.data.editModels.map(m => m.name)} onChange={refresh} />
+
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">Round 1 prompts</CardTitle>
           <CardDescription>
             Claude turns the brief into {round1Models.length * 2} prompts, 2 for each model on for Round 1 ({round1Models.map(m => m.name).join(", ") || "none"}).
-            No pictures are made yet; that's the next build step.
+            Round 1 uses the latest set.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {!confirming ? (
+          {rounds.length > 0 ? null : !confirming ? (
             <Button onClick={() => setConfirming(true)} disabled={!round1Models.length || write.isPending}>
               <Sparkles className="h-4 w-4 mr-1" />{promptSets.length ? "Write a new set of prompts…" : "Write round 1 prompts…"}
             </Button>

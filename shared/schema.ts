@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, decimal, integer, index, uniqueIndex, jsonb, boolean, real } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, decimal, integer, index, uniqueIndex, jsonb, boolean, real, customType } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -922,6 +922,11 @@ export const logoRounds = pgTable("logo_rounds", {
   lockIn: jsonb("lock_in"),
   comment: text("comment"),
   seannNote: text("seann_note"), // Seann's personal note on a "Seann's picks" round (B10)
+  status: text("status").notNull().default("done"), // running, done, stopped (build step 3)
+  basisConceptId: varchar("basis_concept_id"), // rounds 2+: the pick this round builds on
+  promptSet: jsonb("prompt_set"), // the prompts Claude wrote for this round (and its cost)
+  cost: decimal("cost", { precision: 10, scale: 4 }).notNull().default("0"),
+  finishedAt: timestamp("finished_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, table => [index("logo_rounds_job_idx").on(table.jobId, table.roundNumber)]);
 
@@ -939,6 +944,11 @@ export const logoConcepts = pgTable("logo_concepts", {
   hidden: boolean("hidden").notNull().default(false),
   sessionId: varchar("session_id").references(() => logoSessions.id, { onDelete: "set null" }), // made in this Design Session; empty = a normal round
   starred: boolean("starred").notNull().default(false), // Seann's star on the Design Session workbench
+  direction: text("direction"), // Claude's one-line description of the idea, for Seann
+  status: text("status").notNull().default("ready"), // making, ready, dropped (failed QA twice), failed, stopped
+  error: text("error"),
+  settings: jsonb("settings"), // the model id and settings used, for "How it was made"
+  description: jsonb("description"), // Claude's QA description: colors, lettering, icon, layout, feel
   cost: decimal("cost", { precision: 10, scale: 4 }).notNull().default("0"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, table => [index("logo_concepts_round_idx").on(table.roundId), index("logo_concepts_job_idx").on(table.jobId)]);
@@ -960,6 +970,18 @@ export const logoFeedback = pgTable("logo_feedback", {
   whyNotToday: text("why_not_today"), // price, not_happy_yet, just_looking, other
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, table => [index("logo_feedback_job_idx").on(table.jobId)]);
+
+// Logo picture files (build step 3), until the CRM is connected to the R2 bucket towngrid-logos
+// (build step 6 moves them there). Keys look like jobs/<job>/<concept>/raw.png.
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+export const logoFiles = pgTable("logo_files", {
+  key: text("key").primaryKey(),
+  jobId: varchar("job_id").references(() => logoJobs.id, { onDelete: "cascade" }),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, table => [index("logo_files_job_idx").on(table.jobId)]);
 
 // One row per paid AI call, for the daily spending cap and cost reports.
 export const logoSpend = pgTable("logo_spend", {

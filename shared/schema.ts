@@ -865,20 +865,63 @@ export const logoJobs = pgTable("logo_jobs", {
   experienceStars: integer("experience_stars"),
   needsSeann: boolean("needs_seann").notNull().default(false),
   needsSeannReason: text("needs_seann_reason"),
+  browserId: text("browser_id"), // anonymous visitor before they give an email (B9)
+  isTest: boolean("is_test").notNull().default(false), // test jobs stay out of the numbers
+  stripeReceiptId: text("stripe_receipt_id"),
+  filePackKey: text("file_pack_key"), // final file pack in the R2 bucket towngrid-logos
+  refundClockPausedAt: timestamp("refund_clock_paused_at"), // set while a Design Session is open; empty = running
+  refundClockPausedDays: integer("refund_clock_paused_days").notNull().default(0), // added to the 30 days
   expiresAt: timestamp("expires_at"),
   aiCost: decimal("ai_cost", { precision: 10, scale: 4 }).notNull().default("0"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, table => [index("logo_jobs_stage_idx").on(table.stage), index("logo_jobs_contact_idx").on(table.contactId)]);
 
+// B10 Design Session: Seann works one-on-one with an unhappy customer. Its running cost is the
+// sum of its rows in logo_spend.
+export const logoSessions = pgTable("logo_sessions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  jobId: varchar("job_id").notNull().references(() => logoJobs.id, { onDelete: "cascade" }),
+  openedAt: timestamp("opened_at").defaultNow().notNull(),
+  openedBy: varchar("opened_by").references(() => users.id, { onDelete: "set null" }),
+  openedFrom: text("opened_from"), // button, slack_alert
+  closedAt: timestamp("closed_at"),
+  outcome: text("outcome"), // happy_files_sent, refunded, other
+  outcomeNote: text("outcome_note"),
+  costCap: decimal("cost_cap", { precision: 10, scale: 2 }).notNull().default("10.00"),
+  diagnosis: text("diagnosis"), // Claude's opening diagnosis
+  chat: jsonb("chat").notNull().default(sql`'[]'::jsonb`), // the Claude chat messages
+  lesson: text("lesson"), // Claude's short lesson when it closes
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, table => [index("logo_sessions_job_idx").on(table.jobId)]);
+
+// B10 Prompt lessons: suggested by Claude after a Design Session; only approved, active ones are
+// read when writing prompts. Switched off, never deleted.
+export const logoPromptLessons = pgTable("logo_prompt_lessons", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sessionId: varchar("session_id").references(() => logoSessions.id, { onDelete: "set null" }),
+  jobId: varchar("job_id").references(() => logoJobs.id, { onDelete: "set null" }),
+  industry: text("industry"),
+  style: text("style"),
+  lesson: text("lesson").notNull(),
+  suggestedChange: text("suggested_change"), // to the prompt rules or the questionnaire
+  status: text("status").notNull().default("suggested"), // suggested, approved, rejected
+  approvedAt: timestamp("approved_at"),
+  approvedBy: varchar("approved_by").references(() => users.id, { onDelete: "set null" }),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, table => [index("logo_prompt_lessons_status_idx").on(table.status, table.active)]);
+
 export const logoRounds = pgTable("logo_rounds", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   jobId: varchar("job_id").notNull().references(() => logoJobs.id, { onDelete: "cascade" }),
   roundNumber: integer("round_number").notNull(),
-  kind: text("kind").notNull(), // round1, edit, final_touch
+  kind: text("kind").notNull(), // round1, edit, final_touch, seann_picks
   pickedConceptId: varchar("picked_concept_id"),
   lockIn: jsonb("lock_in"),
   comment: text("comment"),
+  seannNote: text("seann_note"), // Seann's personal note on a "Seann's picks" round (B10)
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, table => [index("logo_rounds_job_idx").on(table.jobId, table.roundNumber)]);
 
@@ -894,6 +937,8 @@ export const logoConcepts = pgTable("logo_concepts", {
   qa: jsonb("qa"),
   picked: boolean("picked").notNull().default(false),
   hidden: boolean("hidden").notNull().default(false),
+  sessionId: varchar("session_id").references(() => logoSessions.id, { onDelete: "set null" }), // made in this Design Session; empty = a normal round
+  starred: boolean("starred").notNull().default(false), // Seann's star on the Design Session workbench
   cost: decimal("cost", { precision: 10, scale: 4 }).notNull().default("0"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, table => [index("logo_concepts_round_idx").on(table.roundId), index("logo_concepts_job_idx").on(table.jobId)]);
@@ -923,6 +968,7 @@ export const logoSpend = pgTable("logo_spend", {
   modelId: varchar("model_id").references(() => logoModels.id, { onDelete: "set null" }),
   modelName: text("model_name").notNull(),
   jobId: varchar("job_id").references(() => logoJobs.id, { onDelete: "set null" }),
+  sessionId: varchar("session_id").references(() => logoSessions.id, { onDelete: "set null" }), // for the Design Session running total and cap
   purpose: text("purpose").notNull(), // test, concept, qa, vectorize, prompt
   cost: decimal("cost", { precision: 10, scale: 4 }).notNull().default("0"),
   seconds: real("seconds"),

@@ -1,4 +1,4 @@
-# Logo Studio: database change 0016 (draft, NOT applied; waits for Seann's OK)
+# Logo Studio: database change 0016 (Seann OK'd Dec 15; migrations/0016_logo_studio_b9_b10.sql)
 
 Why: the latest spec (B9 and B10) lists things the step 1 tables don't have yet.
 What it does: **adds** 2 new tables and some new columns. Nothing is removed, renamed or changed;

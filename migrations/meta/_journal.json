@@ -113,6 +113,13 @@
       "when": 1797107978358,
       "tag": "0015_logo_studio",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797358693658,
+      "tag": "0016_logo_studio_b9_b10",
+      "breakpoints": true
     }
   ]
 }

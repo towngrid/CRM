@@ -303,7 +303,7 @@ export async function startEditRound(jobId: string, basisConceptId: string): Pro
     const byId = new Map(models.map(m => [m.id, m]));
     const rows = await insertConcepts(jobId, round.id, set.prompts, byId, basis.id);
     const locked = brief.locked ?? {};
-    const colors = locked.colors ? questionnaireHexes(job.questionnaire as LogoQuestionnaire) : [];
+    const colors = questionnaireHexes(job.questionnaire as LogoQuestionnaire); // Seann, Dec 15: exact brand colors to Recraft in every round from 2 on
     await runPlans(jobId, round.id, brief, rows.map(r => {
       const plan: Plan = { conceptId: r.id, model: r.model, prompt: r.prompt };
       if (r.model.provider === "recraft" && !recraftCanEdit(r.model.modelId)) {
@@ -336,7 +336,7 @@ export async function retryRound(jobId: string, roundId: string): Promise<number
     pick = key ? await getFile(key) : null;
   }
   const brief = job.livingBrief as LivingBrief;
-  const colors = brief.locked?.colors ? questionnaireHexes(job.questionnaire as LogoQuestionnaire) : [];
+  const colors = questionnaireHexes(job.questionnaire as LogoQuestionnaire);
   const plans: Plan[] = [];
   for (const c of concepts) {
     const m = c.modelId ? models.get(c.modelId) : undefined;

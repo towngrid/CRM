@@ -14,14 +14,9 @@ import {
 } from "@shared/businessSearch";
 import { serpRequest } from "./serp";
 import { emailsInPlainText } from "./website";
+import { claudeCostUsd } from "../claudeCost";
 
 export const AI_EMAIL_MODEL = "claude-opus-5-5";
-// List prices per million tokens (input, output) for the model that answered; web search is $10 per 1,000.
-const PRICES: Record<string, [number, number]> = {
-  "claude-opus-5-5": [4, 20], "claude-opus-5": [5, 25], "claude-opus-4-8": [5, 25],
-  "claude-sonnet-5-5": [2, 10], "claude-sonnet-5": [2, 10], "claude-haiku-5-5": [0.1, 0.5],
-};
-const WEB_SEARCH_USD = 0.01;
 
 export function aiKeySet(): boolean {
   return !!process.env.ANTHROPIC_API_KEY?.trim();
@@ -148,11 +143,7 @@ EMAIL: NONE`;
   const emails = cited.emails.filter(e => emailBelongsToBusiness(e.email, { name: lead.name, websiteUrl: lead.websiteUrl }));
   const rejected = [...cited.rejected, ...cited.emails.filter(e => !emails.includes(e)).map(e => e.email)];
 
-  const usage: any = response.usage ?? {};
-  const [inPrice, outPrice] = PRICES[response.model] ?? [5, 25];
-  const inputTokens = (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) * 1.25 + (usage.cache_read_input_tokens ?? 0) * 0.1;
-  const searches = usage.server_tool_use?.web_search_requests ?? 0;
-  const costUsd = Math.round(((inputTokens * inPrice + (usage.output_tokens ?? 0) * outPrice) / 1_000_000 + searches * WEB_SEARCH_USD) * 10000) / 10000;
+  const costUsd = claudeCostUsd(response.model, response.usage);
   return { at: new Date().toISOString(), model: response.model, emails, rejected, costUsd };
 }
 

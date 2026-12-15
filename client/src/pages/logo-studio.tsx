@@ -1,8 +1,11 @@
-// Logo Studio, step 1 (docs/LOGO-STUDIO-STEP1-PLAN.md): the Models list, the spending cap and
-// "Test this model". Admins only; the menu item shows only when ENABLE_LOGO_STUDIO is "on".
+// Logo Studio: logo jobs (step 2) and the Models list, the spending cap and "Test this model" (step 1).
+// Admins only; the menu item shows only when ENABLE_LOGO_STUDIO is "on".
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Header from "@/components/layout/header";
+import { Link } from "wouter";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SOURCE_LABELS } from "@/pages/logo-job";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -56,15 +59,58 @@ export default function LogoStudioPage() {
     <div className="flex-1 overflow-auto">
       <Header title="Logo Studio" showAddButton={false} />
       <div className="p-6 space-y-6 max-w-6xl">
-        <p className="text-sm text-muted-foreground">
-          Step 1: the image models, today's spending and a test button. Customer jobs, rounds and the job board come in the next steps.
-        </p>
-        <KeysCard keys={status.data.keys ?? []} />
-        <SettingsCard />
-        <ModelsCard keys={status.data.keys ?? []} />
-        <SpendCard />
+        <Tabs defaultValue="jobs">
+          <TabsList>
+            <TabsTrigger value="jobs">Logo jobs</TabsTrigger>
+            <TabsTrigger value="models">Models and spending</TabsTrigger>
+          </TabsList>
+          <TabsContent value="jobs" className="space-y-6">
+            <JobsCard />
+          </TabsContent>
+          <TabsContent value="models" className="space-y-6">
+            <KeysCard keys={status.data.keys ?? []} />
+            <SettingsCard />
+            <ModelsCard keys={status.data.keys ?? []} />
+            <SpendCard />
+          </TabsContent>
+        </Tabs>
       </div>
     </div>
+  );
+}
+
+type JobRow = { id: string; businessName: string; source: string; stage: string; isTest: boolean; aiCost: number; updatedAt: string };
+const STAGE_LABELS: Record<string, string> = { questionnaire: "Questionnaire" };
+
+function JobsCard() {
+  const jobs = useQuery<JobRow[]>({ queryKey: ["/api/logo-studio/jobs"] });
+  return (
+    <Card>
+      <CardHeader className="pb-3 flex-row items-center gap-3 space-y-0">
+        <div>
+          <CardTitle className="text-base">Logo jobs</CardTitle>
+          <CardDescription>Start a job with the questionnaire; Claude turns it into a brief and the round 1 prompts. The full job board comes in a later step.</CardDescription>
+        </div>
+        <Link href="/logo-studio/jobs/new" className="ml-auto"><Button><Plus className="h-4 w-4 mr-1" />New logo job</Button></Link>
+      </CardHeader>
+      <CardContent>
+        {jobs.isLoading ? <p className="text-sm">Loading…</p> : !jobs.data?.length ? (
+          <p className="text-sm text-muted-foreground">No logo jobs yet.</p>
+        ) : (
+          <div className="divide-y">
+            {jobs.data.map(j => (
+              <Link key={j.id} href={`/logo-studio/jobs/${j.id}`} className="flex flex-wrap items-center gap-3 py-2 text-sm hover:bg-muted/50">
+                <span className="font-medium">{j.businessName}</span>
+                <Badge variant="secondary">{SOURCE_LABELS[j.source] ?? j.source}</Badge>
+                {j.isTest && <Badge variant="outline">Test</Badge>}
+                <span className="text-muted-foreground">{STAGE_LABELS[j.stage] ?? j.stage}</span>
+                <span className="ml-auto text-muted-foreground">AI {formatCost(j.aiCost)} · {new Date(j.updatedAt).toLocaleDateString()}</span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

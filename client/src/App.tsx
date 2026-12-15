@@ -24,6 +24,7 @@ import PayrollDetail from "@/pages/payroll-detail";
 import BusinessSearch from "@/pages/business-search";
 import PreVisitBrief from "@/pages/previsit-brief";
 import LogoStudioPage from "@/pages/logo-studio";
+import LogoJobPage from "@/pages/logo-job";
 import Sidebar from "@/components/layout/sidebar";
 
 function LegacyDiscoveryRedirect() {
@@ -104,6 +105,8 @@ function Router() {
           <Route path="/admin/users" component={AdminUsers} />
           <Route path="/admin/sequence-test" component={AdminSequenceTest} />
           <Route path="/logo-studio" component={LogoStudioPage} />
+          <Route path="/logo-studio/jobs/new" component={LogoJobPage} />
+          <Route path="/logo-studio/jobs/:id" component={LogoJobPage} />
           <Route component={NotFound} />
         </Switch>
       </div>

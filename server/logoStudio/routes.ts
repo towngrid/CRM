@@ -12,6 +12,7 @@ import {
 } from "@shared/logoStudio";
 import { PROVIDERS, ProviderError, providerKey, recraftVectorize, type ImageFile } from "./providers";
 import { fromBase64, sniffMime } from "./providers/http";
+import { registerLogoJobRoutes } from "./jobs";
 
 const CALL_TIMEOUT_MS = 180_000;
 
@@ -80,14 +81,14 @@ export async function spentToday(): Promise<number> {
   return Number(total);
 }
 
-type SpendHold = { id: string };
+export type SpendHold = { id: string };
 
 /**
  * Holds `estimate` against today's cap before a paid call, so two clicks at once can't both
  * slip under it. The row is then updated with the real cost, or zeroed if the call failed
  * before the provider charged anything we know of.
  */
-async function holdSpend(opts: { modelId: string | null; modelName: string; purpose: string; estimate: number }): Promise<SpendHold | string> {
+export async function holdSpend(opts: { modelId: string | null; modelName: string; purpose: string; estimate: number; jobId?: string | null }): Promise<SpendHold | string> {
   return db.transaction(async (tx) => {
     // One Logo Studio spend check at a time (released at the end of this transaction).
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('logo_spend_cap'))`);
@@ -98,14 +99,14 @@ async function holdSpend(opts: { modelId: string | null; modelName: string; purp
     const spent = Number(total);
     if (!capAllows(spent, opts.estimate, settings.dailyCap)) return capMessage(spent, opts.estimate, settings.dailyCap);
     const [row] = await tx.insert(logoSpend).values({
-      modelId: opts.modelId, modelName: opts.modelName, purpose: opts.purpose,
+      modelId: opts.modelId, modelName: opts.modelName, purpose: opts.purpose, jobId: opts.jobId ?? null,
       cost: opts.estimate.toFixed(4), ok: false, error: "running",
     }).returning({ id: logoSpend.id });
     return { id: row.id };
   });
 }
 
-async function settleSpend(hold: SpendHold, outcome: { cost: number; seconds: number; ok: boolean; error?: string }) {
+export async function settleSpend(hold: SpendHold, outcome: { cost: number; seconds: number; ok: boolean; error?: string }) {
   await db.update(logoSpend).set({
     cost: outcome.cost.toFixed(4), seconds: outcome.seconds, ok: outcome.ok, error: outcome.error ?? null,
   }).where(eq(logoSpend.id, hold.id));
@@ -146,6 +147,7 @@ export function registerLogoStudioRoutes(app: Express, isAdmin: RequestHandler) 
     if (!isLogoStudioEnabled()) return res.status(404).json({ message: "Logo Studio is off (ENABLE_LOGO_STUDIO is not \"on\")." });
     next();
   };
+  registerLogoJobRoutes(app, isAdmin, requireOn);
 
   app.get("/api/logo-studio/models", isAdmin, requireOn, async (_req, res) => {
     try {

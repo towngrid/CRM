@@ -7,11 +7,11 @@ import { db } from "../db";
 import { logoConcepts, logoEvents, logoJobs, logoRounds } from "@shared/schema";
 import { briefFromQuestionnaire, logoQuestionnaireSchema, type LivingBrief, type LogoQuestionnaire } from "@shared/logoQuestionnaire";
 import { holdSpend, listLogoModels, settleSpend } from "./routes";
-import { PROMPT_WRITER_ESTIMATE, PROMPT_WRITER_MODEL, PromptWriterError, editModels, round1Models, writeRound1Prompts, type PromptSet } from "./promptWriter";
+import { PROMPT_WRITER_ESTIMATE, PROMPT_WRITER_MODEL, PromptWriterError, editModels, redrawModels, round1Models, writeRound1Prompts, type PromptSet } from "./promptWriter";
 import { LOCK_ITEMS } from "@shared/logoQuestionnaire";
 import {
-  LAST_ROUND, RoundError, approveConcept, estimateConcepts, pickConcept, retryRound, roundsForJob, startEditRound,
-  startRound1, stopUnfinishedRounds,
+  LAST_ROUND, RoundError, approveConcept, estimateConcepts, estimateRedraw, pickConcept, redrawBlocker, retryRound, roundsForJob,
+  startEditRound, startRedraw, startRound1, stopUnfinishedRounds,
 } from "./rounds";
 import { getFile } from "./files";
 import { bakeoffForJob, registerBakeoffRoutes } from "./bakeoff";
@@ -127,6 +127,7 @@ export function registerLogoJobRoutes(app: Express, isAdmin: RequestHandler, req
       const edit = editModels(models);
       const rounds = await roundsForJob(job.id);
       const bakeoff = await bakeoffForJob(job.id);
+      const redraw = redrawModels(models);
       res.json({
         job: { ...job, aiCost: Number(job.aiCost) },
         promptSets: sets,
@@ -136,6 +137,9 @@ export function registerLogoJobRoutes(app: Express, isAdmin: RequestHandler, req
         promptEstimate: PROMPT_WRITER_ESTIMATE,
         round1Estimate: round1Planned.length ? estimateConcepts(round1Planned, false) : null,
         editEstimate: edit.length ? estimateConcepts(edit, true) : null,
+        redrawModels: redraw.map(m => ({ id: m.id, name: m.name })),
+        redrawEstimate: redraw.length ? estimateRedraw(redraw) : null,
+        redrawBlocker: redrawBlocker(job.stage, rounds),
         lastRound: LAST_ROUND,
         rounds,
         bakeoff,
@@ -232,6 +236,12 @@ export function registerLogoJobRoutes(app: Express, isAdmin: RequestHandler, req
       if (!basis) return res.status(400).json({ message: "Pick a favorite first." });
       res.json({ roundId: await startEditRound(req.params.id, basis) });
     } catch (error) { roundErrorReply(res, error, "start the round"); }
+  });
+
+  // The Final redraw (spec A3): after round 5, one fresh full-history design from each model. Paid, one per job.
+  app.post("/api/logo-studio/jobs/:id/redraw", isAdmin, requireOn, async (req, res) => {
+    try { res.json({ roundId: await startRedraw(req.params.id) }); }
+    catch (error) { roundErrorReply(res, error, "start the Final redraw"); }
   });
 
   app.post("/api/logo-studio/jobs/:id/rounds/:roundId/retry", isAdmin, requireOn, async (req, res) => {

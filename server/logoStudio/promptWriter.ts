@@ -216,3 +216,98 @@ export async function writeEditPrompts(
   if (missing.length) throw Object.assign(new PromptWriterError(`Claude wrote no prompt for ${missing.map(m => m.name).join(", ")}.`), { cost: out.cost });
   return { round: feedback.round, at: new Date().toISOString(), claudeModel: out.model, cost: out.cost, seconds: out.seconds, prompts, notes: out.value.notes };
 }
+
+// ---------- Final redraw (spec A3, added Dec 15): one fresh full-history prompt ----------
+
+/** The longest prompt the redraw sends: it goes to every model, so Recraft's (shortest) limit applies. */
+export const REDRAW_PROMPT_MAX = PROMPT_MAX.recraft;
+
+const REDRAW_SYSTEM = `You write the Final redraw prompt in TownGrid's Logo Studio. The customer has been through every round and isn't sure yet. You get the whole job: the brief, everything locked, every pick, every lock-in answer and comment, Claude's notes from each round, and the current pick (attached).
+
+Write ONE prompt that each image model will draw FRESH (no picture is sent to them), so it must describe the whole logo as the customer now wants it:
+- Everything locked stays exactly as locked; everything the customer asked for in their comments and "what's off" answers is included.
+- Say plainly what the models kept getting wrong and make sure the prompt prevents it (e.g. a color that kept drifting, a detail that kept getting lost).
+- Spell the business name exactly as given, in double quotes, and say it must be spelled exactly that way.
+- Flat logo on a plain white background: no mockups, no photos, no 3D, no extra words.
+- Never copy another brand or a reference logo.
+- One clean, focused description, under the length limit given. Concrete: layout, icon, lettering, colors by name and hex.
+
+Also write a short direction for Seann (one sentence, under 20 words), and in kept_going_wrong one or two plain sentences on what went wrong across the rounds (or empty).`;
+
+const redrawOutputSchema = {
+  type: "object",
+  properties: {
+    direction: { type: "string" },
+    prompt: { type: "string" },
+    kept_going_wrong: { type: "string" },
+  },
+  required: ["direction", "prompt", "kept_going_wrong"],
+  additionalProperties: false,
+} as const;
+
+const redrawAnswerSchema = z.object({ direction: z.string().trim().min(1), prompt: z.string().trim().min(20), kept_going_wrong: z.string().trim() });
+
+export type RoundHistory = {
+  round: number;
+  pickDirection: string | null;
+  pickModel: string;
+  lockIn?: Partial<Record<string, { answer: "yes" | "not_yet"; whatsOff?: string }>> | null;
+  comment?: string | null;
+  claudeNote?: string | null;
+};
+
+export function redrawHistoryText(history: RoundHistory[]): string {
+  return history.map(h => {
+    const lines = [`Round ${h.round}: picked ${h.pickModel}${h.pickDirection ? ` (${h.pickDirection.replace(/[.\s]+$/, "")})` : ""}.`];
+    const lock = Object.entries(h.lockIn ?? {}).map(([k, v]) => `${k}: ${v?.answer === "yes" ? "yes" : `not yet${v?.whatsOff ? ` (what's off: ${v.whatsOff})` : ""}`}`);
+    if (lock.length) lines.push(`  Lock-in check: ${lock.join("; ")}.`);
+    if (h.comment) lines.push(`  Comment: "${h.comment}"`);
+    if (h.claudeNote) lines.push(`  Claude's note when writing the next prompts: ${h.claudeNote}`);
+    return lines.join("\n");
+  }).join("\n");
+}
+
+export async function writeRedrawPrompt(
+  businessName: string, brief: LivingBrief, models: LogoModel[], pick: { bytes: Buffer; mime: string }, history: RoundHistory[], round: number,
+): Promise<PromptSet> {
+  if (!models.length) throw new PromptWriterError("No model is switched on for the Final redraw.");
+  const text = [
+    `LIVING BRIEF\n${briefAsText(brief)}`,
+    `EVERY ROUND\n${redrawHistoryText(history)}`,
+    `THE CURRENT PICK is attached (round ${history[history.length - 1]?.round ?? "?"}).`,
+    `The prompt goes to: ${models.map(m => m.name).join(", ")}. Keep it under ${REDRAW_PROMPT_MAX} characters.`,
+  ].join("\n\n");
+  let out;
+  try {
+    out = await claudeJson({
+      system: REDRAW_SYSTEM,
+      content: [text, pick],
+      schema: redrawOutputSchema as unknown as Record<string, unknown>,
+      check: redrawAnswerSchema,
+      effort: "medium",
+      maxTokens: 16000,
+      what: "writing the redraw prompt",
+    });
+  } catch (error) {
+    if (error instanceof ClaudeStepError) throw Object.assign(new PromptWriterError(error.message), { cost: error.cost });
+    throw error;
+  }
+  const prompt = withExactName(out.value.prompt, businessName, REDRAW_PROMPT_MAX);
+  return {
+    round, at: new Date().toISOString(), claudeModel: out.model, cost: out.cost, seconds: out.seconds,
+    prompts: models.map(m => ({ modelId: m.id, modelName: m.name, provider: m.provider, direction: out.value.direction, prompt })),
+    notes: out.value.kept_going_wrong ? `What kept going wrong: ${out.value.kept_going_wrong}` : "",
+  };
+}
+
+/**
+ * The Final redraw's models: the rounds 2-5 models, with Recraft drawn by V4.1 Pro Vector
+ * (recraftv4_1_pro_vector) when that row is switched on (spec A3).
+ */
+export function redrawModels(models: LogoModel[]): LogoModel[] {
+  const edit = editModels(models);
+  const pro = models.find(m => m.active && m.provider === "recraft" && m.modelId === "recraftv4_1_pro_vector");
+  if (!pro) return edit;
+  const out = edit.filter(m => m.provider !== "recraft");
+  return edit.some(m => m.provider === "recraft") ? [...out, pro] : out;
+}

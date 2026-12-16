@@ -1,6 +1,7 @@
 // Logo Studio build step 3: rounds (spec A3), the lock-in check, "How it was made" (B4) and the
 // QA check (B5). A round runs in the background; the job page shows its progress. Every paid call
 // is held against the daily cap first, one call at a time, so the cap can stop a round part-way.
+// After round 5: the Final redraw (A3, added Dec 15), one fresh full-history design from each model.
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "../db";
 import { logoConcepts, logoEvents, logoJobs, logoRounds } from "@shared/schema";
@@ -13,11 +14,13 @@ import { conceptKey, getFile, putFile, toPng } from "./files";
 import { QA_ESTIMATE, runQa, type QaResult } from "./qa";
 import { ClaudeStepError } from "./claudeJson";
 import {
-  PROMPT_WRITER_ESTIMATE, PROMPT_WRITER_MODEL, PromptWriterError, editModels, writeEditPrompts,
-  type EditFeedback, type PromptSet, type WrittenPrompt,
+  PROMPT_WRITER_ESTIMATE, PROMPT_WRITER_MODEL, PromptWriterError, editModels, redrawModels, writeEditPrompts, writeRedrawPrompt,
+  type EditFeedback, type PromptSet, type RoundHistory, type WrittenPrompt,
 } from "./promptWriter";
 
 export const LAST_ROUND = 5;
+/** The Final redraw is stored as the round after the last one, with kind "redraw". */
+export const REDRAW_ROUND = LAST_ROUND + 1;
 const CALL_TIMEOUT_MS = 180_000;
 /** What a QA check usually costs (the hold is QA_ESTIMATE). */
 const QA_TYPICAL = 0.03;
@@ -67,6 +70,18 @@ export function estimateConcepts(models: LogoModel[], withPrompts: boolean): Est
 }
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/** The Final redraw: Claude's prompt plus one drawing per model; a concept that fails QA is dropped, not made again. */
+export function estimateRedraw(models: LogoModel[]): Estimate {
+  let typical = PROMPTS_TYPICAL;
+  let max = PROMPT_WRITER_ESTIMATE;
+  for (const m of models) {
+    const vec = m.output === "png_vectorize" ? RECRAFT_VECTORIZE_PRICE : 0;
+    typical += m.pricePerImage + vec + QA_TYPICAL;
+    max += m.pricePerImage + QA_ESTIMATE + vec;
+  }
+  return { typical: round2(typical), max: round2(max) };
+}
+
 // ---------- Making one concept ----------
 
 type Plan = {
@@ -77,6 +92,7 @@ type Plan = {
   styleReference?: ImageFile;  // Recraft vector: the pick as a style reference
   styleMatch?: "flexible" | "precise";
   colors?: string[];
+  maxAttempts?: number;        // 2 (one remake after a failed QA check); the Final redraw uses 1
 };
 
 async function paidCall<T>(opts: { jobId: string; modelId: string | null; modelName: string; purpose: string; estimate: number },
@@ -116,7 +132,8 @@ async function makeConcept(jobId: string, roundId: string, brief: LivingBrief, p
   }
 
   try {
-    for (let attempt = 1; attempt <= 2; attempt++) {
+    const maxAttempts = plan.maxAttempts ?? 2;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const made = await paidCall({ jobId, modelId: model.id, modelName: model.name, purpose: "concept", estimate: model.pricePerImage }, async (signal) => {
         const r = await PROVIDERS[model.provider]({
           model, prompt: plan.prompt, reference: plan.reference, styleReference: plan.styleReference,
@@ -147,7 +164,7 @@ async function makeConcept(jobId: string, roundId: string, brief: LivingBrief, p
         qaError = (e as Error).message;
       }
 
-      if (qa && !qa.pass && attempt === 1) {
+      if (qa && !qa.pass && attempt < maxAttempts) {
         files.attempts!.push({ raw: rawKey, png: pngKey, qa, notes: made.value.notes });
         await save({ error: `First try failed the QA check (${qa.failed.join("; ")}); making it again.` });
         continue;
@@ -157,7 +174,7 @@ async function makeConcept(jobId: string, roundId: string, brief: LivingBrief, p
       files.png = pngKey;
       const qaRecord = qa ?? { pass: false, failed: [], warnings: [`The QA check couldn't run: ${qaError}`], nameSeen: "", problems: [], cost: 0, seconds: 0 };
       if (qa && !qa.pass) {
-        await save({ status: "dropped", qa: { ...qaRecord, notes: made.value.notes }, description, error: `Failed the QA check twice (${qa.failed.join("; ")}). Not shown to the customer.` });
+        await save({ status: "dropped", qa: { ...qaRecord, notes: made.value.notes }, description, error: `Failed the QA check${maxAttempts > 1 ? " twice" : ""} (${qa.failed.join("; ")}). Not shown to the customer.` });
         return;
       }
 
@@ -214,7 +231,7 @@ async function insertConcepts(jobId: string, roundId: string, prompts: WrittenPr
   return rows;
 }
 
-const stageFor = (round: number) => (round === 1 ? "round_1" : round === 2 ? "round_2" : "rounds_3_5");
+const stageFor = (round: number) => (round === 1 ? "round_1" : round === 2 ? "round_2" : round > LAST_ROUND ? "final_redraw" : "rounds_3_5");
 
 // ---------- Starting rounds ----------
 
@@ -319,6 +336,86 @@ export async function startEditRound(jobId: string, basisConceptId: string): Pro
   return round.id;
 }
 
+/** What the Final redraw can't start for yet, or null when it can (spec A3). */
+export function redrawBlocker(stage: string, rounds: { roundNumber: number; kind: string; status: string; pickedConceptId: string | null }[]): string | null {
+  if (stage === "approved") return "This logo is already approved.";
+  if (rounds.some(r => r.status === "running")) return "A round is still being made. Wait for it to finish.";
+  if (rounds.some(r => r.kind === "redraw")) return "The Final redraw has already been made for this job (one per job).";
+  const last = rounds.reduce<typeof rounds[number] | undefined>((a, r) => (!a || r.roundNumber > a.roundNumber ? r : a), undefined);
+  if (!last || last.roundNumber < LAST_ROUND) return `The Final redraw comes after round ${LAST_ROUND}.`;
+  if (!last.pickedConceptId) return `Pick a favorite from round ${LAST_ROUND} first: the redraws are shown next to it.`;
+  return null;
+}
+
+/** The Final redraw: Claude writes one prompt from the whole job; every model draws it fresh (no picture sent). */
+export async function startRedraw(jobId: string): Promise<string> {
+  const [job] = await db.select().from(logoJobs).where(eq(logoJobs.id, jobId));
+  if (!job) throw new RoundError("That logo job doesn't exist.");
+  let rounds = await db.select().from(logoRounds).where(eq(logoRounds.jobId, jobId)).orderBy(asc(logoRounds.roundNumber));
+  // A redraw stopped (by a restart) before Claude wrote its prompt drew nothing: it doesn't use up the free redraw.
+  const stale = rounds.find(r => r.kind === "redraw" && r.status === "stopped" && !r.promptSet);
+  if (stale) {
+    const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(logoConcepts).where(eq(logoConcepts.roundId, stale.id));
+    if (count === 0) {
+      await db.delete(logoRounds).where(eq(logoRounds.id, stale.id));
+      rounds = rounds.filter(r => r.id !== stale.id);
+    }
+  }
+  const blocker = redrawBlocker(job.stage, rounds);
+  if (blocker) throw new RoundError(blocker);
+  const models = redrawModels(await listLogoModels());
+  if (!models.length) throw new RoundError("No model is switched on for rounds 2–5. Tick it on the Models page first.");
+
+  const concepts = await db.select().from(logoConcepts).where(eq(logoConcepts.jobId, jobId));
+  const byId = new Map(concepts.map(c => [c.id, c]));
+  const current = byId.get(rounds[rounds.length - 1].pickedConceptId!);
+  const pngKey = (current?.files as ConceptFiles)?.png;
+  const pick = pngKey ? await getFile(pngKey) : null;
+  if (!current || !pick) throw new RoundError("The current pick's picture is missing.");
+  const history: RoundHistory[] = rounds.filter(r => r.pickedConceptId).map(r => {
+    const c = byId.get(r.pickedConceptId!);
+    const next = rounds.find(x => x.basisConceptId === r.pickedConceptId);
+    return {
+      round: r.roundNumber, pickModel: c?.modelName ?? "?", pickDirection: c?.direction ?? null,
+      lockIn: r.lockIn as RoundHistory["lockIn"], comment: r.comment, claudeNote: (next?.promptSet as PromptSet | null)?.notes || null,
+    };
+  });
+
+  const [round] = await db.insert(logoRounds).values({ jobId, roundNumber: REDRAW_ROUND, kind: "redraw", status: "running", basisConceptId: current.id }).returning({ id: logoRounds.id });
+  await db.update(logoJobs).set({ stage: stageFor(REDRAW_ROUND), updatedAt: new Date() }).where(eq(logoJobs.id, jobId));
+  await addEvent(jobId, "redraw_started", { models: models.map(m => m.name) });
+  const brief = job.livingBrief as LivingBrief;
+  void (async () => {
+    let set: PromptSet;
+    try {
+      const written = await paidCall({ jobId, modelId: null, modelName: `Claude prompt writer (${PROMPT_WRITER_MODEL})`, purpose: "prompt", estimate: PROMPT_WRITER_ESTIMATE }, async () => {
+        const s = await writeRedrawPrompt(job.businessName, brief, models, pick, history, REDRAW_ROUND);
+        return { value: s, cost: s.cost };
+      });
+      set = written.value;
+      await addCost(jobId, round.id, null, set.cost);
+    } catch (e) {
+      await addCost(jobId, round.id, null, (e as any).cost ?? 0);
+      const message = e instanceof PromptWriterError || e instanceof RoundError ? e.message : "Writing the redraw prompt failed.";
+      if (!(e instanceof PromptWriterError || e instanceof RoundError)) console.error("[Logo Studio] redraw prompt error:", e);
+      // Nothing was drawn: remove the round so the one free redraw can be tried again.
+      await db.delete(logoRounds).where(eq(logoRounds.id, round.id));
+      await db.update(logoJobs).set({ stage: stageFor(LAST_ROUND), updatedAt: new Date() }).where(eq(logoJobs.id, jobId));
+      await addEvent(jobId, "round_stopped", { round: "Final redraw", reason: message });
+      return;
+    }
+    await db.update(logoRounds).set({ promptSet: set }).where(eq(logoRounds.id, round.id));
+    await addEvent(jobId, "prompts_written", set);
+    const rows = await insertConcepts(jobId, round.id, set.prompts, new Map(models.map(m => [m.id, m])), null);
+    const colors = questionnaireHexes(job.questionnaire as LogoQuestionnaire);
+    await runPlans(jobId, round.id, brief, rows.map(r => ({
+      conceptId: r.id, model: r.model, prompt: r.prompt, maxAttempts: 1,
+      ...(r.model.provider === "recraft" && colors.length ? { colors } : {}),
+    })));
+  })().catch(e => console.error("[Logo Studio] redraw error:", e));
+  return round.id;
+}
+
 /** Makes again the concepts of a round that failed or were stopped (same prompts). Paid. */
 export async function retryRound(jobId: string, roundId: string): Promise<number> {
   const [round] = await db.select().from(logoRounds).where(and(eq(logoRounds.id, roundId), eq(logoRounds.jobId, jobId)));
@@ -330,7 +427,8 @@ export async function retryRound(jobId: string, roundId: string): Promise<number
   if (!concepts.length) throw new RoundError(round.promptSet ? "Nothing in this round needs making again." : "This round stopped before its prompts were written. Make the round again instead.");
   const models = new Map((await listLogoModels()).map(m => [m.id, m]));
   let pick: ImageFile | null = null;
-  if (round.basisConceptId) {
+  const isRedraw = round.kind === "redraw";
+  if (round.basisConceptId && !isRedraw) {
     const [basis] = await db.select().from(logoConcepts).where(eq(logoConcepts.id, round.basisConceptId));
     const key = (basis?.files as ConceptFiles)?.png;
     pick = key ? await getFile(key) : null;
@@ -343,7 +441,10 @@ export async function retryRound(jobId: string, roundId: string): Promise<number
     if (!m || !m.active) continue;
     await db.update(logoConcepts).set({ status: "making", error: null }).where(eq(logoConcepts.id, c.id));
     const plan: Plan = { conceptId: c.id, model: m, prompt: c.prompt };
-    if (pick) {
+    if (isRedraw) {
+      plan.maxAttempts = 1;
+      if (m.provider === "recraft" && colors.length) plan.colors = colors;
+    } else if (pick) {
       if (m.provider === "recraft" && !recraftCanEdit(m.modelId)) {
         plan.styleReference = pick; plan.styleMatch = brief.locked?.feel ? "precise" : "flexible";
         if (colors.length) plan.colors = colors;
@@ -406,15 +507,18 @@ export async function pickConcept(jobId: string, roundId: string, conceptId: str
   const [concept] = await db.select().from(logoConcepts).where(and(eq(logoConcepts.id, conceptId), eq(logoConcepts.roundId, roundId)));
   if (!concept || concept.status !== "ready" || concept.hidden) throw new RoundError("Only a finished concept that is shown can be picked.");
   const brief = job.livingBrief as LivingBrief;
-  const problem = checkLockIn(round.roundNumber, brief.locked ?? {}, lockIn);
-  if (problem) throw new RoundError(problem);
+  const isRedraw = round.kind === "redraw"; // choosing a redraw needs no lock-in check (it goes on to the final touch)
+  if (!isRedraw) {
+    const problem = checkLockIn(round.roundNumber, brief.locked ?? {}, lockIn);
+    if (problem) throw new RoundError(problem);
+  }
 
   const next = briefAfterPick(brief, {
     round: round.roundNumber, modelName: concept.modelName, direction: concept.direction,
-    description: concept.description as Partial<Record<LockItem, string>> | null, lockIn: round.roundNumber >= 2 ? lockIn : undefined, comment,
+    description: concept.description as Partial<Record<LockItem, string>> | null, lockIn: round.roundNumber >= 2 && !isRedraw ? lockIn : undefined, comment,
   });
   await db.update(logoConcepts).set({ picked: true }).where(eq(logoConcepts.id, conceptId));
-  await db.update(logoRounds).set({ pickedConceptId: conceptId, lockIn: round.roundNumber >= 2 ? (lockIn ?? null) : null, comment: comment || null }).where(eq(logoRounds.id, roundId));
+  await db.update(logoRounds).set({ pickedConceptId: conceptId, lockIn: round.roundNumber >= 2 && !isRedraw ? (lockIn ?? null) : null, comment: comment || null }).where(eq(logoRounds.id, roundId));
   await db.update(logoJobs).set({ livingBrief: next, lockedItems: next.locked, updatedAt: new Date() }).where(eq(logoJobs.id, jobId));
   await addEvent(jobId, "picked", { round: round.roundNumber, concept: concept.modelName, direction: concept.direction, lockIn, comment });
   const allLocked = LOCK_ITEMS.every(([k]) => next.locked[k]);

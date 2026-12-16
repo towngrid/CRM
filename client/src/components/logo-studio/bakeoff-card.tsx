@@ -39,15 +39,18 @@ export function BakeoffCard({ jobId, bakeoff, rounds, onChange }: {
       cost: mine.reduce((a, c) => a + Number(c.cost || 0), 0),
     };
   });
-  const latest = rounds[rounds.length - 1];
-  const latestReady = latest.concepts.filter(c => c.status === "ready" && c.files.png);
+  // Stars for the last regular round and, once made, the Final redraw.
+  const lastRegular = Math.max(...rounds.filter(r => r.kind !== "redraw").map(r => r.roundNumber));
+  const starRounds = rounds.filter(r => r.roundNumber >= lastRegular);
+  const latestReady = starRounds.flatMap(r => r.concepts.filter(c => c.status === "ready" && c.files.png)
+    .map(c => ({ ...c, label: `${c.modelName} · ${r.kind === "redraw" ? "Final redraw" : `round ${r.roundNumber}`}` })));
 
   return (
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="text-base">Bake-off: the three models</CardTitle>
         <CardDescription>
-          Picks so far, and your stars for each concept of round {latest.roundNumber}. Give every model that got it right its stars,
+          Picks so far, and your stars for each concept of round {lastRegular}{starRounds.some(r => r.kind === "redraw") ? " and the Final redraw" : ""}. Give every model that got it right its stars,
           even the ones you couldn't pick. Stars cost nothing.
         </CardDescription>
       </CardHeader>
@@ -71,7 +74,7 @@ export function BakeoffCard({ jobId, bakeoff, rounds, onChange }: {
         </table>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {latestReady.map(c => (
-            <EntryCard key={c.id} jobId={jobId} id={c.id} png={c.files.png!} title={c.modelName} picked={c.picked}
+            <EntryCard key={c.id} jobId={jobId} id={c.id} png={c.files.png!} title={c.label} picked={c.picked}
               score={bakeoff.scores[c.id]} onChange={onChange} />
           ))}
         </div>

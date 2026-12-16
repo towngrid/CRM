@@ -1,4 +1,4 @@
-# Logo Studio — build spec (Dec 12, 2026; updated eight times the same day)
+# Logo Studio — build spec (Dec 12, 2026; Tagline Writer added Dec 15)
 
 Two parts that share one engine:
 - **Part A. The public Logo Maker** at towngrid.net/logo: a business owner designs a logo for free (watermarked, no download), then buys it for $49 or gets it included with Get Seen. It's a lead source for Get Seen.
@@ -17,6 +17,8 @@ Two parts that share one engine:
 - **Private preview before SEAP approval** (A11): Seann sees the site and the Logo Maker at preview.towngrid.net, locked so only he (and anyone he adds) can open it. Claude Code sets it up in build step 7.
 - **Design Session for unhappy customers** (B10): Seann opens the customer's whole file and works one-on-one with Claude and the image models, with no round limits, until the customer is happy.
 - **Recraft model: V4.1** (B6), from Recraft's docs that Seann shared Dec 12.
+- **Final redraw** (A3, added Dec 15): after round 5, a customer who isn't sure gets one fresh design from each model built from everything they said in all rounds. It's not done through Artlist: Artlist has no public API and mostly runs the same models TownGrid already reaches directly.
+- **Tagline Writer** (B11, added Dec 15): three text models suggest taglines for owners who don't have one. Build it after the logo tests settle.
 
 ---
 
@@ -37,7 +39,7 @@ Built around three things: **who you are**, **what it should look and feel like*
 
 **2. Concept and structure**
 4. **Logo type**, shown as pictures: Wordmark (name only), Icon + name, Standalone symbol, Lettermark (initials), Badge/emblem, Mascot. Each with one plain-English line.
-5. **Tagline**: "Add a tagline?" Yes (type it) / No, just the name. If yes, Claude also makes a version without it, since taglines don't fit on small items.
+5. **"Want a line under your name?"** (each choice explained in plain words with an example, as in B11): **Tagline** / **Descriptor** / **Both** / **No, just the name**. For a tagline or descriptor they can type their own or tap **Help me write one** (opens the Tagline Writer, B11). Small print: "Looking for a slogan for a sale or season? Those change often, so we write them for your posts, not your logo." If they end up with a line, Claude also makes a version without it, since extra lines don't fit on small items.
 6. **The one idea the logo should never lose** (text, optional; examples shown: "a truck", "a paw", "the letter M", "speed", "trust").
 
 **3. Personality**
@@ -81,7 +83,8 @@ Built around three things: **who you are**, **what it should look and feel like*
 - **Finish early:** once everything is locked, skip straight to "Yes, that's it". Most people shouldn't need all 5 rounds.
 - **Go back:** the customer can return to any earlier pick if a round made things worse.
 - **Final touch:** after round 5, color changes only (try up to 3 color sets on the final), then "Yes, that's it" or "I'm not happy".
-- **Still not right after round 5?** Two buttons: "Ask Seann to take a look" (opens a Design Session, B10) or "I'm not happy, refund me" (A6).
+- **Final redraw (added Dec 15):** after round 5, a customer who isn't sure sees **"Not quite sure? See one more fresh design with everything you told us."** Claude writes one **full-history prompt** from the whole job: every pick, comment, lock-in answer, color change, and what the models kept getting wrong. All three models draw it fresh (Recraft uses `recraftv4_1_pro_vector`). QA checks each result against the locked list (a fresh drawing can lose locked details) and drops any that fail. The customer sees the redraws **next to their current pick** and can choose any of them, then goes on to the final touch. One free redraw per paid job; about $0.30–$0.60. Not shown to customers who are already happy (they go straight to "Yes, that's it"), so a surprise option doesn't make them second-guess a good choice. Seann's reasoning: it took 5 rounds to learn what the customer really wants; the models get one last chance with all of it at once.
+- **Still not right after that?** Two buttons: "Ask Seann to take a look" (opens a Design Session, B10) or "I'm not happy, refund me" (A6).
 - **How each model handles rounds 2+** (details in B6): GPT‑Image 2.6 and Nano Banana 3 edit the picked image and return PNG; Recraft V4.1's vector model can't take a picked image directly, so it gets the pick as a **style reference** plus Claude's prompt and returns SVG. Every PNG is vectorized (Recraft Vectorize) and cleaned by Claude when the final files are made.
 
 ## A4. The offer screen (after round 2)
@@ -230,7 +233,7 @@ Before any concept is shown: name spelled exactly right; locked items actually k
 Seann can start a job for a client or a **prospect demo** (for a cold visit) linked to a contact or deal; same rounds. Client review links: `ENABLE_LOGO_CLIENT_LINKS`, off until approval.
 
 ## B9. Data (Seann approves the database change first)
-`logo_jobs` (contact/deal (empty until the email step), anonymous browser ID, source, type, test flag, stage, questionnaire JSON, living brief JSON, locked items, rounds used, payment status, paid date, Stripe payment and receipt IDs, files-sent date, file pack location, refund status, refund clock paused, ratings, expiry for unpaid jobs only), `logo_rounds`, `logo_concepts` (model, model ID, prompt, reference image, files per step, QA, picked, hidden, cost, made in Design Session), `logo_events` (including every send and download), `logo_feedback`, `logo_sessions` (B10: opened, closed, outcome, Claude chat, cost, lessons), `logo_prompt_lessons` (B10), `logo_models`, `logo_settings` (including "ask for email before round 1", default off). Files in the private R2 bucket (B7).
+`logo_jobs` (contact/deal (empty until the email step), anonymous browser ID, source, type, test flag, stage, questionnaire JSON, living brief JSON, locked items, rounds used, payment status, paid date, Stripe payment and receipt IDs, files-sent date, file pack location, refund status, refund clock paused, ratings, expiry for unpaid jobs only), `logo_rounds`, `logo_concepts` (model, model ID, prompt, reference image, files per step, QA, picked, hidden, cost, made in Design Session), `logo_events` (including every send and download), `logo_feedback`, `logo_sessions` (B10: opened, closed, outcome, Claude chat, cost, lessons), `logo_prompt_lessons` (B10), `logo_models`, `logo_settings` (including "ask for email before round 1", default off), `logo_taglines` (B11: job or contact, inputs used, each suggestion with its model, style and check result, the pick and any edit, cost). Files in the private R2 bucket (B7).
 
 ## B10. Design Session: working one-on-one with an unhappy customer (added Dec 12)
 For a customer who isn't happy (low stars, "I'm not happy", "Ask Seann to take a look", or anyone Seann chooses). Seann opens their whole file and works with Claude and the image models, without the normal round limits, until the customer is satisfied.
@@ -240,7 +243,7 @@ For a customer who isn't happy (low stars, "I'm not happy", "Ask Seann to take a
 **The screen** (three panels, built for a laptop, usable on a phone):
 1. **The whole file** (left): questionnaire, living brief, locked list, every round's concepts with the picks, every lock-in answer, every comment and rating, and the exact prompt behind each concept. Nothing hidden.
 2. **Claude** (center, a chat with Claude using the CRM's Anthropic key, with the whole file already loaded):
-   - **Opens with a diagnosis** before Seann types anything: what the customer kept asking for, what kept going wrong and why (e.g. "They rejected the navy three times but picked the teal concept each round; the brief still says navy, so every prompt fought their picks." or "They keep saying 'too busy' but the prompts asked for a detailed mascot."), what's locked and what never got locked, and 2–3 suggested directions.
+   - **Opens with a diagnosis** before Seann types anything: what the customer kept asking for, what kept going wrong and why (e.g. "They rejected the navy three times but picked the teal concept each round; the brief still says navy, so every prompt fought their picks." or "They keep saying 'too busy' but the prompts asked for a detailed mascot."), what's locked and what never got locked, and 2–3 suggested directions. If the customer hasn't had the **Final redraw** (A3) yet, Claude runs it as the session's first step, so Seann starts with three fresh full-history concepts to look at.
    - Seann talks it through in plain English ("she said on the phone she wants it to feel like her grandmother's bakery"). Claude turns that into **new prompts for each model**, shown in full so Seann can read and edit them before anything runs.
    - Claude can also suggest fixing the living brief itself (e.g. change the colors, unlock the icon) with one click to accept.
 3. **The workbench** (right): run the prompts on **any model or all of them, any number of images**, try one model several times (including Recraft's Pro vector model), mix in Claude's direct SVG, or have Claude hand-adjust a concept (exact color swap, different font, spacing, remove an element). Every result shows its cost and "How it was made". Seann stars the ones worth showing.
@@ -258,18 +261,62 @@ For a customer who isn't happy (low stars, "I'm not happy", "Ask Seann to take a
 
 **Prospect and client jobs** (B8) can use a Design Session too, e.g. to prepare a strong demo logo before a visit.
 
+## B11. Tagline Writer (added Dec 15)
+Seann's daughter Shannon (Shannon's Sweets) said she doesn't have a tagline and asked for ideas; Prime Meridian Moving has none either. Many small businesses don't, so the tool helps them write one.
+
+**The choice the owner sees** (Seann, Dec 15: many owners don't know these terms, so every choice is explained in plain words with an example):
+
+> **Want a line under your name?**
+> - **Tagline:** a short line that sums up how you want customers to feel about you. It stays for years. *Example: "Sweet moments, made by hand."*
+> - **Descriptor:** says plainly what you do, for people who don't know your name yet. *Example: "Custom Cakes & Desserts."*
+> - **Both:** the descriptor on signs and cards, the tagline on your website.
+> - **No, just the name**
+>
+> *Looking for a slogan for a sale or season? Those change often, so we write them for your posts, not your logo.*
+
+- **Slogans are explained but not offered here:** a slogan is for one campaign or season ("Fall into savings"), so it would date a logo meant to last years. Posts and ads cover slogans.
+- Examples on screen are made up (never a real business's line) and can change by industry.
+- Performance Home Care's "Home Care Physical Therapy, P.C." is a real example of a descriptor (for Seann's reference, not shown to customers).
+
+**What it reads** (whatever is available): business name, industry, town, the questionnaire answers (customers, the three feel words, how adventurous), and **the website text** if they have one, read with the same page reader the Website Checkup uses (home and about pages only). For a CRM client, also their brand guide and client notes.
+
+**Who writes:** three text models, each writing **4 taglines** in different styles: warm, clever, plain-spoken and local (town or area named), plus **2 descriptors** each when the owner chose Descriptor or Both.
+- **Claude** (CRM's Anthropic key)
+- **GPT-6.3 Astra** (OpenAI key, $8/$40 per million tokens)
+- **Gemini's current text model** (the same Gemini key; Nano Banana 3 is Gemini's *image* model and can't be used for this)
+
+Models are rows on the Models page (B6), so any of them can be swapped or turned off like the image models. Estimated cost: a few cents per run for all three; re-check at build.
+
+**Checks (Claude, before anything is shown):**
+- 8 words or fewer, and readable under a logo.
+- No claims the business can't back up ("best on Long Island", "#1", "guaranteed"), following the TownGrid brand-voice honesty rules.
+- Not a famous brand's tagline or a close copy of one; not a competitor's (from question 14 or the website).
+- No repeats across the three models; the business name isn't repeated in the tagline.
+- A suggestion that fails is dropped, not rewritten.
+
+**What the owner sees:** up to 12 taglines grouped by style (and up to 6 descriptors, shown separately) (not by model; models show only in HQ). They can **pick one**, **edit one** (Claude re-checks the edited version), **"More like this"** on any one (one free extra run in the Logo Maker), or skip. The picked tagline goes into the living brief and the logo rounds as usual, with a version without it (A2 question 5).
+
+**Where it appears:**
+- **Logo Maker** (A2 question 5, "Help me write one"): runs before round 1 and counts toward the daily spending cap (A8). The free taglines are part of the lead magnet.
+- **Logo Studio in HQ:** a **Write taglines** button on any job, client or prospect, e.g. for Shannon's Sweets or Prime Meridian before a visit.
+- Later: My TownGrid and the client's website settings ("Update your tagline").
+
+**Rules:** TownGrid doesn't promise a tagline can be trademarked (same as logos, A9). Pitch line once live: "No tagline? We'll help you write one." Included free with the Logo Maker and Get Seen.
+
 ---
 
 ## Build order
 1. Tables, Models settings, provider adapters (with Recraft V4.1 as in B6), "test this model", the R2 bucket
 2. The questionnaire (as a CRM screen first) and Claude's living brief + prompt writer
-3. Rounds, lock-in check, "How it was made", QA
-4. **Bake-off:** Prime Meridian Moving through the full 5 rounds as the customer would see them; Seann adds his Artlist and logo-maker results to compare
+3. Rounds, lock-in check, "How it was made", QA, **Final redraw** (A3)
+4. **Bake-off:** Prime Meridian Moving through the full 5 rounds and the Final redraw, as the customer would see them. Seann decided Dec 15 to compare the three models only (no Artlist or logo-maker uploads, no Artlist API).
 5. Job board, top-line numbers, feedback and Slack alert, **Design Session (B10)**
 6. Final file pack, permanent storage, Resend files, weekly backup
 7. **The private preview first (A11): `preview.towngrid.net` with the Cloudflare Access lock (seann@towngrid.net only), `noindex`, test-mode Stripe.** Then, on the preview: the public page with Turnstile, watermarked previews, the email step after round 1, offer screen (Stripe test mode), guarantee and refunds, "Lost your files?" page, and the "Seann's picks" round with live updates. Report the address and sign-in steps to Seann.
 8. Follow-up emails and CRM contacts (on the preview, sending only to allow-listed emails)
 9. After SEAP approval and Stripe: public launch at towngrid.net/logo, real checkout, industry landing pages
+10. **Tagline Writer (B11)**, after Seann's extra test logos are done and any changes from them are made: the HQ button first, then question 5 in the Logo Maker on the preview.
 
 ## Open questions for Seann
-None right now. Re-check model prices and IDs, the Nano Banana 3 SVG claim (step 1) and Cloudflare Zero Trust's free-plan limits (step 7) at build.
+- **Changes from the Fernbrook test (Dec 15), on hold until more test logos are made:** QA checking that the requested change was actually made; updating the brief when a color is locked so every model (including Recraft's `controls.colors`) gets the locked value; and skipping Recraft generation in small-edit rounds. Also (Seann, Dec 15): in Fernbrook round 5, GPT-Image 2.6 and Nano Banana 3 both made the change correctly, a tie, but only one could be picked. So QA should record "made the requested change: yes/no" on every concept, and the "Which models win" report (B6) should count both **picked** and **did the job right**, so a model isn't marked as losing just because the customer picked another good one. Seann is testing Prime Meridian, a wordmark and a logo with a tagline first.
+- Re-check model prices and IDs (including Astra and Gemini's text model for B11), the Nano Banana 3 SVG claim (step 1) and Cloudflare Zero Trust's free-plan limits (step 7) at build.

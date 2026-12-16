@@ -80,7 +80,9 @@ export default function LogoStudioPage() {
 }
 
 type JobRow = { id: string; businessName: string; source: string; stage: string; isTest: boolean; aiCost: number; updatedAt: string };
-const STAGE_LABELS: Record<string, string> = { questionnaire: "Questionnaire" };
+const STAGE_LABELS: Record<string, string> = {
+  questionnaire: "Questionnaire", round_1: "Round 1", round_2: "Round 2", rounds_3_5: "Rounds 3–5", final_redraw: "Final redraw", approved: "Approved",
+};
 
 function JobsCard() {
   const jobs = useQuery<JobRow[]>({ queryKey: ["/api/logo-studio/jobs"] });

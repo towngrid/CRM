@@ -1,6 +1,7 @@
 // Logo Studio build step 3: the rounds on a job page. Each round's concepts, the pick and the
 // lock-in check (spec A3), "How it was made" (B4) and the QA result (B5). Build step 4: "Customer view"
 // shows the rounds the way the customer will see them (no model names, costs, QA or hidden concepts).
+// After round 5: the Final redraw (A3, added Dec 15), shown next to the current pick.
 import { Fragment, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
@@ -48,11 +49,12 @@ const STATUS_TEXT: Record<string, string> = {
 export function RoundsPanel(props: {
   jobId: string; stage: string; brief: LivingBrief; rounds: Round[]; lastRound: number;
   hasRound1Prompts: boolean; round1Estimate: Estimate | null; editEstimate: Estimate | null; editModelNames: string[];
+  redrawEstimate: Estimate | null; redrawModelNames: string[]; redrawBlocker: string | null;
   onChange: () => void;
 }) {
   const { jobId, rounds, lastRound, onChange } = props;
   const { toast } = useToast();
-  const [confirm, setConfirm] = useState<null | "round1" | "next">(null);
+  const [confirm, setConfirm] = useState<null | "round1" | "next" | "redraw">(null);
   const [basis, setBasis] = useState<string>("");
   const [howMade, setHowMade] = useState<Concept | null>(null);
   const [picking, setPicking] = useState<{ round: Round; concept: Concept } | null>(null);
@@ -62,6 +64,7 @@ export function RoundsPanel(props: {
   const fail = (title: string) => (e: unknown) => { setConfirm(null); onChange(); toast({ title, description: errorText(e), variant: "destructive" }); };
   const start1 = useMutation({ mutationFn: () => post(`/api/logo-studio/jobs/${jobId}/rounds/1`), onSuccess: () => { setConfirm(null); onChange(); }, onError: fail("Round 1 not started") });
   const startNext = useMutation({ mutationFn: () => post(`/api/logo-studio/jobs/${jobId}/rounds/next`, { basisConceptId: basis || undefined }), onSuccess: () => { setConfirm(null); setBasis(""); onChange(); }, onError: fail("Round not started") });
+  const redraw = useMutation({ mutationFn: () => post(`/api/logo-studio/jobs/${jobId}/redraw`), onSuccess: () => { setConfirm(null); onChange(); }, onError: fail("Final redraw not started") });
   const retry = useMutation({ mutationFn: (roundId: string) => post(`/api/logo-studio/jobs/${jobId}/rounds/${roundId}/retry`), onSuccess: onChange, onError: fail("Not started") });
   const approve = useMutation({
     mutationFn: (conceptId: string) => post(`/api/logo-studio/jobs/${jobId}/approve`, { conceptId }),
@@ -148,20 +151,34 @@ export function RoundsPanel(props: {
           )
         )}
         {!approved && !running && latest?.pickedConceptId && latest.roundNumber >= lastRound && latestPick && (
-          <Button variant="outline" onClick={() => approve.mutate(latestPick.concept.id)}><Check className="h-4 w-4 mr-1" />Yes, that's it</Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="outline" onClick={() => approve.mutate(latestPick.concept.id)}><Check className="h-4 w-4 mr-1" />Yes, that's it</Button>
+            {!props.redrawBlocker && (confirm !== "redraw" ? (
+              <Button variant="ghost" onClick={() => setConfirm("redraw")}><Sparkles className="h-4 w-4 mr-1" />Not quite sure? See one more fresh design with everything you told us…</Button>
+            ) : (
+              <div className="flex w-full flex-wrap items-center gap-3 rounded-md bg-muted p-3 text-sm">
+                <span>Final redraw: Claude writes one prompt from the whole job (every pick, comment and lock-in answer); {props.redrawModelNames.join(", ")} each draw it fresh.
+                  A redraw that loses a locked detail is dropped. One per job. Cost: {est(props.redrawEstimate)}.</span>
+                <Button size="sm" onClick={() => redraw.mutate()} disabled={redraw.isPending}>{redraw.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Make the Final redraw"}</Button>
+                <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
+              </div>
+            ))}
+          </div>
         )}
 
         {rounds.slice().reverse().map(r => {
           const basisConcept = r.basisConceptId ? rounds.flatMap(x => x.concepts).find(c => c.id === r.basisConceptId) : null;
           const basisRound = basisConcept ? rounds.find(x => x.concepts.some(c => c.id === basisConcept.id)) : null;
           const unfinished = r.concepts.filter(c => c.status === "failed" || c.status === "stopped").length;
+          const isRedraw = r.kind === "redraw";
+          const currentPick = isRedraw ? basisConcept : null;
           return (
             <div key={r.id} className="space-y-3 rounded-md border p-4">
               <div className="flex flex-wrap items-center gap-3 text-sm">
-                <span className="font-medium">Round {r.roundNumber}</span>
+                <span className="font-medium">{isRedraw ? "Final redraw" : `Round ${r.roundNumber}`}</span>
                 {r.status === "running" && <Badge variant="secondary"><Loader2 className="h-3 w-3 mr-1 animate-spin" />{r.concepts.length ? "Making the concepts" : "Claude is writing the prompts"}</Badge>}
                 {r.status === "stopped" && <Badge variant="destructive">Stopped</Badge>}
-                {basisRound && <span className="text-muted-foreground">built on the round {basisRound.roundNumber} pick</span>}
+                {basisRound && <span className="text-muted-foreground">{isRedraw ? `drawn fresh from the whole job, next to the round ${basisRound.roundNumber} pick` : `built on the round ${basisRound.roundNumber} pick`}</span>}
                 {!customerView && <span className="text-muted-foreground">cost {formatCost(r.cost)}</span>}
                 {!customerView && unfinished > 0 && r.status !== "running" && !approved && (
                   <Button size="sm" variant="outline" className="ml-auto" disabled={retry.isPending}
@@ -180,6 +197,20 @@ export function RoundsPanel(props: {
               )}
               {r.comment && <p className="text-sm">Comment with the pick: "{r.comment}"</p>}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {currentPick?.files.png && (
+                  <div className="space-y-2 rounded-md border-2 border-dashed p-2 text-sm">
+                    <div className="flex aspect-square items-center justify-center overflow-hidden rounded bg-white">
+                      <img src={fileUrl(currentPick.files.png)} alt="Your current pick" className="h-full w-full object-contain" loading="lazy" />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">Your current pick</span>
+                      {!customerView && <Badge variant="secondary">{currentPick.modelName}</Badge>}
+                      {!approved && r.status !== "running" && !r.pickedConceptId && (
+                        <Button size="sm" className="ml-auto h-7" variant="outline" onClick={() => { if (window.confirm("Keep your current pick as the final logo (\"Yes, that's it\")?")) approve.mutate(currentPick.id); }}>Keep this one</Button>
+                      )}
+                    </div>
+                  </div>
+                )}
                 {(customerView ? r.concepts.filter(c => c.status === "ready" && !c.hidden) : r.concepts).map((c, i) => (
                   <ConceptCard key={c.id} concept={c} customerLabel={customerView ? `Option ${String.fromCharCode(65 + i)}` : undefined}
                     canPick={!approved && r.status !== "running" && !r.pickedConceptId && latest?.id === r.id && c.status === "ready" && !c.hidden}
@@ -328,7 +359,7 @@ function PickDialog({ jobId, round, concept, brief, onClose, onDone }: {
   jobId: string; round: Round; concept: Concept; brief: LivingBrief; onClose: () => void; onDone: (allLocked: boolean) => void;
 }) {
   const { toast } = useToast();
-  const needsLockIn = round.roundNumber >= 2;
+  const needsLockIn = round.roundNumber >= 2 && round.kind !== "redraw";
   const open = LOCK_ITEMS.filter(([k]) => !brief.locked?.[k]);
   const [answers, setAnswers] = useState<Record<string, { answer?: "yes" | "not_yet"; whatsOff?: string }>>({});
   const [comment, setComment] = useState("");

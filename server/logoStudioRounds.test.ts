@@ -57,3 +57,27 @@ test("Recraft gets the pick as a style reference and the locked colors", () => {
   assert.deepEqual(hexToRgb("#F3E9D2"), [243, 233, 210]);
   assert.equal(recraftGenerationBody({ model, prompt: "logo" }).controls, undefined);
 });
+
+test("Final redraw: when it can start, its models and estimate", async () => {
+  const { redrawBlocker, estimateRedraw } = await import("./logoStudio/rounds");
+  const { redrawModels, redrawHistoryText } = await import("./logoStudio/promptWriter");
+  const done = (n: number, picked: string | null, kind = "edit") => ({ roundNumber: n, kind, status: "done", pickedConceptId: picked });
+  const five = [done(1, "a", "round1"), done(2, "b"), done(3, "c"), done(4, "d")];
+  assert.match(redrawBlocker("rounds_3_5", five)!, /after round 5/);
+  assert.match(redrawBlocker("rounds_3_5", [...five, done(5, null)])!, /Pick a favorite/);
+  assert.equal(redrawBlocker("rounds_3_5", [...five, done(5, "e")]), null);
+  assert.match(redrawBlocker("approved", [...five, done(5, "e")])!, /already approved/);
+  assert.match(redrawBlocker("final_redraw", [...five, done(5, "e"), done(6, null, "redraw")])!, /one per job/);
+
+  const chosen = redrawModels(models);
+  assert.deepEqual(chosen.map(m => m.modelId).sort(), ["gemini-nano-banana-3", "gpt-image-2.6-flare", "recraftv4_1_pro_vector"]);
+  const est = estimateRedraw(chosen);
+  assert.ok(est.typical >= 0.3 && est.typical <= 0.7, `typical ${est.typical}`);
+  assert.ok(est.max >= est.typical);
+
+  const text = redrawHistoryText([{ round: 2, pickModel: "Nano Banana 3", pickDirection: "Cream face.", lockIn: { icon: { answer: "not_yet", whatsOff: "ears cream" } }, comment: "fill the D", claudeNote: "green drifted" }]);
+  assert.match(text, /Round 2: picked Nano Banana 3 \(Cream face\)\./);
+  assert.match(text, /icon: not yet \(what's off: ears cream\)/);
+  assert.match(text, /fill the D/);
+  assert.match(text, /green drifted/);
+});

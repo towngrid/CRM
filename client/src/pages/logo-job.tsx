@@ -18,6 +18,7 @@ import { EMPTY_QUESTIONNAIRE, QuestionnaireForm, type QuestionnaireDraft } from 
 import { LOCK_ITEMS, briefAsText, type LivingBrief } from "@shared/logoQuestionnaire";
 import { formatCost } from "@shared/logoStudio";
 import { RoundsPanel, type Round } from "@/components/logo-studio/rounds-panel";
+import { BakeoffCard, type Bakeoff } from "@/components/logo-studio/bakeoff-card";
 
 type PromptSet = {
   round: number; at: string; claudeModel: string; cost: number; seconds: number; notes: string;
@@ -37,6 +38,7 @@ type JobData = {
   editEstimate: { typical: number; max: number } | null;
   lastRound: number;
   rounds: Round[];
+  bakeoff: Bakeoff;
   canEditAnswers: boolean;
 };
 
@@ -46,7 +48,7 @@ export const SOURCE_LABELS: Record<string, string> = {
 const EVENT_LABELS: Record<string, string> = {
   created: "Job started", answers_changed: "Answers changed", notes_changed: "Seann's notes changed", prompts_written: "Claude wrote prompts",
   round_started: "Round started", round_done: "Round finished", round_stopped: "Round stopped", round_retry: "Unfinished concepts made again",
-  picked: "Favorite picked", approved: "Approved: \"Yes, that's it\"", concept_hidden: "Concept hidden", concept_shown: "Concept shown again",
+  picked: "Favorite picked", outside_added: "Bake-off: logo added", outside_removed: "Bake-off: logo removed", bakeoff_scored: "Bake-off: score saved", approved: "Approved: \"Yes, that's it\"", concept_hidden: "Concept hidden", concept_shown: "Concept shown again",
 };
 
 function errorText(error: unknown): string {
@@ -212,6 +214,10 @@ function JobView({ id }: { id: string }) {
       <RoundsPanel jobId={job.id} stage={job.stage} brief={brief} rounds={rounds} lastRound={data.data.lastRound}
         hasRound1Prompts={promptSets.length > 0} round1Estimate={data.data.round1Estimate} editEstimate={data.data.editEstimate}
         editModelNames={data.data.editModels.map(m => m.name)} onChange={refresh} />
+
+      <BakeoffCard jobId={job.id} bakeoff={data.data.bakeoff} onChange={refresh}
+        studio={(rounds[rounds.length - 1]?.concepts ?? []).filter(c => c.status === "ready" && c.files.png)
+          .map(c => ({ id: c.id, png: c.files.png!, model: c.modelName, picked: c.picked }))} />
 
       <Card>
         <CardHeader className="pb-3">

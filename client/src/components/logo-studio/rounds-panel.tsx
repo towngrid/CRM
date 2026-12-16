@@ -1,5 +1,6 @@
 // Logo Studio build step 3: the rounds on a job page. Each round's concepts, the pick and the
-// lock-in check (spec A3), "How it was made" (B4) and the QA result (B5).
+// lock-in check (spec A3), "How it was made" (B4) and the QA result (B5). Build step 4: "Customer view"
+// shows the rounds the way the customer will see them (no model names, costs, QA or hidden concepts).
 import { Fragment, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
@@ -54,6 +56,7 @@ export function RoundsPanel(props: {
   const [basis, setBasis] = useState<string>("");
   const [howMade, setHowMade] = useState<Concept | null>(null);
   const [picking, setPicking] = useState<{ round: Round; concept: Concept } | null>(null);
+  const [customerView, setCustomerView] = useState(false);
 
   const post = (url: string, body: unknown = {}) => apiRequest("POST", url, body).then(r => r.json());
   const fail = (title: string) => (e: unknown) => { setConfirm(null); onChange(); toast({ title, description: errorText(e), variant: "destructive" }); };
@@ -82,7 +85,12 @@ export function RoundsPanel(props: {
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">Rounds</CardTitle>
+        <div className="flex items-center gap-3">
+          <CardTitle className="text-base">Rounds</CardTitle>
+          <label className="ml-auto flex items-center gap-2 text-sm font-normal">
+            <Switch checked={customerView} onCheckedChange={setCustomerView} />Customer view
+          </label>
+        </div>
         <CardDescription>
           Round 1: 2 concepts from each model. Rounds 2–{lastRound}: 1 from each model, built on the pick. Claude checks every concept before it's shown
           (name spelled right, locked items kept, readable small, one color, avoid list, brand lookalikes); a concept that fails is made once more, then dropped.
@@ -154,15 +162,15 @@ export function RoundsPanel(props: {
                 {r.status === "running" && <Badge variant="secondary"><Loader2 className="h-3 w-3 mr-1 animate-spin" />{r.concepts.length ? "Making the concepts" : "Claude is writing the prompts"}</Badge>}
                 {r.status === "stopped" && <Badge variant="destructive">Stopped</Badge>}
                 {basisRound && <span className="text-muted-foreground">built on the round {basisRound.roundNumber} pick</span>}
-                <span className="text-muted-foreground">cost {formatCost(r.cost)}</span>
-                {unfinished > 0 && r.status !== "running" && !approved && (
+                {!customerView && <span className="text-muted-foreground">cost {formatCost(r.cost)}</span>}
+                {!customerView && unfinished > 0 && r.status !== "running" && !approved && (
                   <Button size="sm" variant="outline" className="ml-auto" disabled={retry.isPending}
                     onClick={() => { if (window.confirm(`Make the ${unfinished} unfinished concept(s) again? Paid, the same as when they were first made.`)) retry.mutate(r.id); }}>
                     <RotateCcw className="h-3.5 w-3.5 mr-1" />Make the unfinished ones again
                   </Button>
                 )}
               </div>
-              {r.promptSet?.notes && <p className="text-sm rounded bg-amber-50 p-2 dark:bg-amber-950">Claude's note: {r.promptSet.notes}</p>}
+              {!customerView && r.promptSet?.notes && <p className="text-sm rounded bg-amber-50 p-2 dark:bg-amber-950">Claude's note: {r.promptSet.notes}</p>}
               {r.lockIn && (
                 <div className="flex flex-wrap gap-2 text-xs">
                   {LOCK_ITEMS.filter(([k]) => r.lockIn?.[k]).map(([k, name]) => (
@@ -172,8 +180,8 @@ export function RoundsPanel(props: {
               )}
               {r.comment && <p className="text-sm">Comment with the pick: "{r.comment}"</p>}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {r.concepts.map(c => (
-                  <ConceptCard key={c.id} concept={c}
+                {(customerView ? r.concepts.filter(c => c.status === "ready" && !c.hidden) : r.concepts).map((c, i) => (
+                  <ConceptCard key={c.id} concept={c} customerLabel={customerView ? `Option ${String.fromCharCode(65 + i)}` : undefined}
                     canPick={!approved && r.status !== "running" && !r.pickedConceptId && latest?.id === r.id && c.status === "ready" && !c.hidden}
                     onPick={() => setPicking({ round: r, concept: c })}
                     onHowMade={() => setHowMade(c)}
@@ -191,11 +199,25 @@ export function RoundsPanel(props: {
   );
 }
 
-function ConceptCard({ concept: c, canPick, onPick, onHowMade, onHide }: {
-  concept: Concept; canPick: boolean; onPick: () => void; onHowMade: () => void; onHide?: () => void;
+function ConceptCard({ concept: c, customerLabel, canPick, onPick, onHowMade, onHide }: {
+  concept: Concept; customerLabel?: string; canPick: boolean; onPick: () => void; onHowMade: () => void; onHide?: () => void;
 }) {
   const firstTry = c.files.attempts?.[0];
   const shownPng = c.files.png ?? firstTry?.png;
+  if (customerLabel) {
+    return (
+      <div className={`space-y-2 rounded-md border p-2 text-sm ${c.picked ? "ring-2 ring-primary" : ""}`}>
+        <div className="flex aspect-square items-center justify-center overflow-hidden rounded bg-white">
+          {shownPng && <img src={fileUrl(shownPng)} alt={customerLabel} className="h-full w-full object-contain" loading="lazy" />}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{customerLabel}</span>
+          {c.picked && <Badge>Your pick</Badge>}
+          {canPick && <Button size="sm" className="ml-auto h-7" onClick={onPick}>Pick this one</Button>}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={`space-y-2 rounded-md border p-2 text-sm ${c.picked ? "ring-2 ring-primary" : ""} ${c.hidden || c.status === "dropped" ? "opacity-60" : ""}`}>
       <div className="flex aspect-square items-center justify-center overflow-hidden rounded bg-white">

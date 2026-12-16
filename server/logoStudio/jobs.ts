@@ -14,6 +14,7 @@ import {
   startRound1, stopUnfinishedRounds,
 } from "./rounds";
 import { getFile } from "./files";
+import { bakeoffForJob, registerBakeoffRoutes } from "./bakeoff";
 
 export const LOGO_JOB_SOURCES = ["internal", "client", "prospect_demo"] as const;
 
@@ -60,6 +61,7 @@ function roundErrorReply(res: any, error: unknown, what: string) {
 
 export function registerLogoJobRoutes(app: Express, isAdmin: RequestHandler, requireOn: RequestHandler) {
   stopUnfinishedRounds().catch(e => console.error("[Logo Studio] restart clean-up error:", e));
+  registerBakeoffRoutes(app, isAdmin, requireOn);
 
   // Picture files, admins only. SVGs are served so they can't run anything.
   app.get("/api/logo-studio/files/*", isAdmin, requireOn, async (req, res) => {
@@ -124,6 +126,7 @@ export function registerLogoJobRoutes(app: Express, isAdmin: RequestHandler, req
       const round1Planned = (round1Set?.prompts ?? []).map(p => byId.get(p.modelId)).filter((m): m is NonNullable<typeof m> => !!m);
       const edit = editModels(models);
       const rounds = await roundsForJob(job.id);
+      const bakeoff = await bakeoffForJob(job.id);
       res.json({
         job: { ...job, aiCost: Number(job.aiCost) },
         promptSets: sets,
@@ -135,6 +138,7 @@ export function registerLogoJobRoutes(app: Express, isAdmin: RequestHandler, req
         editEstimate: edit.length ? estimateConcepts(edit, true) : null,
         lastRound: LAST_ROUND,
         rounds,
+        bakeoff,
         canEditAnswers: rounds.length === 0,
       });
     } catch (error) {

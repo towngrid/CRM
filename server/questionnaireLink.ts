@@ -131,7 +131,7 @@ function thankYouHtml(firstName: string, token: string): string {
 }
 
 /** Where links point: the address Seann is using, if it's one of the CRM's own, else the main one. */
-function baseUrl(host: string | undefined): string {
+export function baseUrl(host: string | undefined): string {
   const main = getAppUrl();
   const allowed = new Set([main ? new URL(main).host : "", ...EXTRA_HOSTS].filter(Boolean));
   return host && allowed.has(host.toLowerCase()) ? `https://${host.toLowerCase()}` : main;

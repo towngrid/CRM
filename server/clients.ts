@@ -236,6 +236,12 @@ export function registerClientRoutes(app: Express, isAuthenticated: RequestHandl
     const patch: Record<string, unknown> = { ...parsed.data, updatedAt: new Date() };
     if (parsed.data.status === "done") { patch.doneAt = new Date(); patch.doneBy = scope.userId; }
     else if (parsed.data.status) { patch.doneAt = null; patch.doneBy = null; }
+    // 7d: the reminder clock starts when a step is set to "Waiting on owner" by hand too.
+    if (parsed.data.status === "waiting_owner") {
+      const [cur] = await db.select({ status: clientChecklist.status }).from(clientChecklist)
+        .where(and(eq(clientChecklist.id, req.params.itemId), eq(clientChecklist.clientId, client.id)));
+      if (cur && cur.status !== "waiting_owner") patch.waitingSince = new Date();
+    } else if (parsed.data.status === "todo") patch.waitingSince = null;
     const [row] = await db.update(clientChecklist).set(patch)
       .where(and(eq(clientChecklist.id, req.params.itemId), eq(clientChecklist.clientId, client.id))).returning();
     if (!row) return res.status(404).json({ message: "Checklist item not found" });

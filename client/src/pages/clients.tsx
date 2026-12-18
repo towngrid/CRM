@@ -16,6 +16,7 @@ import type { ClientChecklistRow } from "@shared/schema";
 import type { TechProfile } from "@shared/techProfile";
 import { AccessWarning, ClientNeedsCard, TechProfileCard } from "@/components/clients/tech-profile-card";
 import { AccountsCard } from "@/components/clients/accounts-card";
+import { OwnerCoachCard } from "@/components/clients/owner-coach-card";
 import { BeforeAfterCard, ChecksDueCard } from "@/components/clients/before-after-card";
 
 type ClientRow = {
@@ -132,6 +133,7 @@ function ClientPage({ id }: { id: string }) {
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: [`/api/clients/${id}`] });
     queryClient.invalidateQueries({ queryKey: ["/api/clients"] });
+    queryClient.invalidateQueries({ queryKey: [`/api/clients/${id}/coach`] });
   };
   const updateItem = useMutation({
     mutationFn: async (v: { itemId: string; patch: Record<string, unknown> }) =>
@@ -156,7 +158,6 @@ function ClientPage({ id }: { id: string }) {
   const business = contact.company || [contact.firstName, contact.lastName].filter(Boolean).join(" ") || "(no name)";
   const sections = Array.from(new Set(items.map(i => i.section)));
   const nextTowngrid = items.find(i => i.id === data.nextTowngridId);
-  const nextOwner = items.find(i => i.id === data.nextOwnerId);
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
@@ -192,7 +193,7 @@ function ClientPage({ id }: { id: string }) {
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-2">
         <Card><CardContent className="py-4">
           <div className="mb-1 flex justify-between text-sm"><span className="font-medium">First 30 days</span><span>{progress.done} of {progress.total}</span></div>
           <Progress value={progress.percent} />
@@ -202,12 +203,9 @@ function ClientPage({ id }: { id: string }) {
           <p className="text-xs font-medium text-muted-foreground">Next for TownGrid</p>
           <p className="text-sm">{nextTowngrid?.title ?? "Nothing open"}</p>
         </CardContent></Card>
-        <Card><CardContent className="py-4">
-          <p className="text-xs font-medium text-muted-foreground">Next for the owner (one at a time)</p>
-          <p className="text-sm">{nextOwner?.title ?? "Nothing open"}</p>
-          {nextOwner?.ownerStep && <p className="mt-1 text-xs text-muted-foreground">{nextOwner.ownerStep}</p>}
-        </CardContent></Card>
       </div>
+
+      <OwnerCoachCard clientId={client.id} />
 
       <BeforeAfterCard clientId={client.id} />
 

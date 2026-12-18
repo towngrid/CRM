@@ -16,6 +16,7 @@ import { ScorePointsEditor } from "@/components/settings/score-points-editor";
 import { IndustriesEditor } from "@/components/settings/industries-editor";
 import { OutreachSettings } from "@/components/settings/outreach-settings";
 import { ChecklistEditor } from "@/components/settings/checklist-editor";
+import { CoachMessagesEditor } from "@/components/settings/coach-messages-editor";
 import { TestCustomerCard } from "@/components/settings/test-customer";
 
 const profileSchema = z.object({
@@ -233,6 +234,7 @@ export default function Settings() {
         {authUser?.role === "admin" && <IndustriesEditor />}
         {authUser?.role === "admin" && <OutreachSettings />}
         {authUser?.role === "admin" && <ChecklistEditor />}
+        {authUser?.role === "admin" && <CoachMessagesEditor />}
         {authUser?.role === "admin" && <TestCustomerCard />}
         {authUser?.role === "admin" && <ScorePointsEditor />}
       </div>

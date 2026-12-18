@@ -775,6 +775,7 @@ export const clientChecklist = pgTable("client_checklist", {
   doneBy: varchar("done_by"),
   proofNote: text("proof_note"),
   proofUrl: text("proof_url"),
+  waitingSince: timestamp("waiting_since"), // 7d: when the owner was asked (for the gentle reminder)
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, table => [index("client_checklist_client_idx").on(table.clientId)]);
 export type ClientChecklistRow = typeof clientChecklist.$inferSelect;
@@ -814,6 +815,35 @@ export const clientSnapshots = pgTable("client_snapshots", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, table => [index("client_snapshots_client_idx").on(table.clientId, table.takenAt)]);
 export type ClientSnapshot = typeof clientSnapshots.$inferSelect;
+
+// Step 7d: the owner coach. The message library Seann approves (Settings → Coach messages), and the
+// client history (7f adds calls, texts, emails and notes to the same table).
+export const coachMessages = pgTable("coach_messages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  key: text("key").notNull().unique(), // welcome, ask, reminder, done, progress, progress_none, or ask:<checklist item id> / done:<checklist item id>
+  kind: text("kind").notNull(), // welcome, ask, reminder, done, progress, progress_none
+  checklistItemId: varchar("checklist_item_id").references(() => checklistItems.id, { onDelete: "set null" }),
+  versions: jsonb("versions").notNull(), // string[]
+  approved: boolean("approved").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+export type CoachMessage = typeof coachMessages.$inferSelect;
+
+export const clientTimeline = pgTable("client_timeline", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  clientId: varchar("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // coach (7d); later call, text, email, note (7f)
+  coachKind: text("coach_kind"), // welcome, ask, reminder, done, progress
+  checklistRowId: varchar("checklist_row_id"), // the client_checklist row it was about
+  messageKey: text("message_key"),
+  version: integer("version"),
+  text: text("text"), // code-like numbers hidden before saving
+  meta: jsonb("meta"), // e.g. { doneCount } for progress, { skipped: true } when Seann skipped a message
+  createdBy: varchar("created_by"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, table => [index("client_timeline_client_idx").on(table.clientId, table.createdAt)]);
+export type ClientTimelineRow = typeof clientTimeline.$inferSelect;
 
 // Logo Studio (docs/LOGO-STUDIO-SPEC.md, migration 0015). Step 1 uses logo_models, logo_settings
 // and logo_spend; the job tables are created now and filled from step 2 on. Picture files are never

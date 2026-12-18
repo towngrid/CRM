@@ -850,6 +850,42 @@ export const clientTimeline = pgTable("client_timeline", {
 }, table => [index("client_timeline_client_idx").on(table.clientId, table.createdAt)]);
 export type ClientTimelineRow = typeof clientTimeline.$inferSelect;
 
+// Step 7e: client photos and videos (docs/STEP-7E-PLAN.md, docs/PHOTOS-AND-VIDEO.md). Files live in the
+// private R2 bucket (R2_PHOTOS_BUCKET); this table only holds their keys and what Seann recorded.
+// One row per photo: the original plus, once added, its cleaned-up version (the original is always kept).
+export const clientPhotos = pgTable("client_photos", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  clientId: varchar("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // photo, video
+  fileName: text("file_name").notNull(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  storageKey: text("storage_key").notNull(),
+  previewKey: text("preview_key"),
+  editedKey: text("edited_key"), // the cleaned-up version
+  editedPreviewKey: text("edited_preview_key"),
+  editedContentType: text("edited_content_type"),
+  status: text("status").notNull().default("received"), // received, cleaned_up, waiting_ok, try_again, approved, in_use, not_using
+  useOriginal: boolean("use_original").notNull().default(false), // the owner (or the person in it) chose "Use my original"
+  answerNote: text("answer_note"), // e.g. the "Try again" note
+  spotType: text("spot_type"), // spot, gallery, before_after, menu_item
+  spotName: text("spot_name"), // e.g. "Come see us", "Team: Dana", the dish name
+  usedOn: jsonb("used_on"), // string[]: website, google, social, other
+  source: text("source").notNull().default("owner_took"), // owner_took, existing (their old menu, site or social)
+  sourceOk: boolean("source_ok").notNull().default(false), // the owner's written OK for an existing photo
+  hasPeople: boolean("has_people"),
+  personOk: boolean("person_ok").notNull().default(false), // the person agreed to be on the website
+  personApproved: boolean("person_approved").notNull().default(false), // the person approved the edited version
+  note: text("note"),
+  sentBy: text("sent_by").notNull().default("seann"), // seann, owner
+  keepUntil: timestamp("keep_until"), // videos: added + 90 days (Seann, Dec 18); "Keep 30 more days" moves it
+  fileDeletedAt: timestamp("file_deleted_at"), // the file is gone; the line stays
+  createdBy: varchar("created_by"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, table => [index("client_photos_client_idx").on(table.clientId, table.createdAt)]);
+export type ClientPhoto = typeof clientPhotos.$inferSelect;
+
 // Logo Studio (docs/LOGO-STUDIO-SPEC.md, migration 0015). Step 1 uses logo_models, logo_settings
 // and logo_spend; the job tables are created now and filled from step 2 on. Picture files are never
 // stored here, only their storage keys.

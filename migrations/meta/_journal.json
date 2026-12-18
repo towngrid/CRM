@@ -141,6 +141,13 @@
       "when": 1797619842245,
       "tag": "0019_client_timeline_details",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797621692329,
+      "tag": "0020_client_photos",
+      "breakpoints": true
     }
   ]
 }

@@ -5,7 +5,7 @@
 export type TimelineActor = "seann" | "owner" | "towngrid" | "assistant";
 export type TimelineChannel = "call" | "text" | "email" | "in_person" | "note";
 export type TimelineDirection = "from_owner" | "to_owner";
-export type TimelineSource = "log" | "coach" | "checklist" | "status" | "account" | "inbox" | "deal" | "check" | "questionnaire";
+export type TimelineSource = "log" | "coach" | "checklist" | "status" | "account" | "inbox" | "deal" | "check" | "questionnaire" | "photo";
 export type TimelineFilter = "all" | "talking" | "checklist" | "checks";
 
 export const ACTOR_LABELS: Record<TimelineActor, string> = { seann: "Seann", owner: "Owner", towngrid: "TownGrid (automatic)", assistant: "Assistant" };

@@ -64,7 +64,7 @@ export async function buildTimeline(client: Client): Promise<{ entries: Timeline
       if (r.checklistRowId && meta.status === "done") checklistLogged.add(r.checklistRowId);
       push({ id: `checklist:${r.id}`, source: "checklist", at, actor, channel: null, direction: null, title: r.text ?? "Checklist changed", text: null, editable: false });
     } else {
-      push({ id: `${r.kind}:${r.id}`, source: r.kind === "account" ? "account" : "status", at, actor, channel: null, direction: null, title: r.text ?? r.kind, text: null, editable: false });
+      push({ id: `${r.kind}:${r.id}`, source: r.kind === "account" ? "account" : r.kind === "photo" ? "photo" : "status", at, actor, channel: null, direction: null, title: r.text ?? r.kind, text: null, editable: false });
     }
   }
 

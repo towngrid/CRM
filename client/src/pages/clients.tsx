@@ -18,6 +18,7 @@ import { AccessWarning, ClientNeedsCard, TechProfileCard } from "@/components/cl
 import { AccountsCard } from "@/components/clients/accounts-card";
 import { OwnerCoachCard } from "@/components/clients/owner-coach-card";
 import { TimelineCard } from "@/components/clients/timeline-card";
+import { PhotosCard } from "@/components/clients/photos-card";
 import { BeforeAfterCard, ChecksDueCard } from "@/components/clients/before-after-card";
 
 type ClientRow = {
@@ -74,6 +75,7 @@ function LastContact({ at, active }: { at: string | null; active: boolean }) {
 
 function ClientList() {
   const { data: allRows = [], isLoading } = useQuery<ClientRow[]>({ queryKey: ["/api/clients"] });
+  const { data: videoWarnings = {} } = useQuery<Record<string, { held: number; headsUp: number }>>({ queryKey: ["/api/client-photo-warnings"] });
   const [q, setQ] = useState("");
   const wanted = parseClientNumber(q);
   const rows = q.trim()
@@ -108,6 +110,7 @@ function ClientList() {
                       {r.status !== "active" && <Badge variant="outline">{CLIENT_STATUS_LABELS[r.status]}</Badge>}
                       {r.waitingOnOwner > 0 && <Badge variant="outline" className="text-amber-700">{r.waitingOnOwner} waiting on owner</Badge>}
                       {r.accessFlags > 0 && <Badge variant="outline" className="text-amber-700">Access to sort out</Badge>}
+                      {videoWarnings[r.id]?.held > 0 && <Badge variant="outline" className="text-amber-700">{videoWarnings[r.id].held} unused video{videoWarnings[r.id].held === 1 ? "" : "s"} at 90 days</Badge>}
                       {!r.techDone && <Badge variant="outline" className="text-muted-foreground">Tech questionnaire not filled in</Badge>}
                     </div>
                     <p className="text-sm text-muted-foreground">
@@ -138,6 +141,7 @@ function ClientList() {
 function ClientPage({ id }: { id: string }) {
   const { toast } = useToast();
   const { data, isLoading } = useQuery<ClientDetail>({ queryKey: [`/api/clients/${id}`] });
+  const { data: photoCounts } = useQuery<{ counts: { text: string } }>({ queryKey: [`/api/clients/${id}/photos`] });
   const [newItem, setNewItem] = useState("");
   const [newWho, setNewWho] = useState<"towngrid" | "owner" | "both">("towngrid");
   const refresh = () => {
@@ -145,6 +149,7 @@ function ClientPage({ id }: { id: string }) {
     queryClient.invalidateQueries({ queryKey: ["/api/clients"] });
     queryClient.invalidateQueries({ queryKey: [`/api/clients/${id}/coach`] });
     queryClient.invalidateQueries({ queryKey: [`/api/clients/${id}/timeline`] });
+    queryClient.invalidateQueries({ queryKey: [`/api/clients/${id}/photos`] });
   };
   const updateItem = useMutation({
     mutationFn: async (v: { itemId: string; patch: Record<string, unknown> }) =>
@@ -233,7 +238,8 @@ function ClientPage({ id }: { id: string }) {
               <h4 className="text-sm font-semibold">{section}</h4>
               <ul className="divide-y rounded-md border">
                 {items.filter(i => i.section === section).map(item => (
-                  <ChecklistRow key={item.id} item={item} onChange={patch => updateItem.mutate({ itemId: item.id, patch })} />
+                  <ChecklistRow key={item.id} item={item} onChange={patch => updateItem.mutate({ itemId: item.id, patch })}
+                    extra={item.title.startsWith("Photos collected") ? photoCounts?.counts.text : undefined} />
                 ))}
               </ul>
             </div>
@@ -249,6 +255,8 @@ function ClientPage({ id }: { id: string }) {
         </CardContent>
       </Card>
 
+      <PhotosCard clientId={client.id} />
+
       <TimelineCard clientId={client.id} />
 
       <AccountsCard clientId={client.id} business={business} ownerFirstName={contact.firstName} leaving={client.status === "ended"} />
@@ -258,7 +266,7 @@ function ClientPage({ id }: { id: string }) {
   );
 }
 
-function ChecklistRow({ item, onChange }: { item: ClientChecklistRow & { previousPath: boolean }; onChange: (patch: Record<string, unknown>) => void }) {
+function ChecklistRow({ item, onChange, extra }: { item: ClientChecklistRow & { previousPath: boolean }; onChange: (patch: Record<string, unknown>) => void; extra?: string }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(item.proofNote ?? "");
   const [url, setUrl] = useState(item.proofUrl ?? "");
@@ -280,6 +288,7 @@ function ChecklistRow({ item, onChange }: { item: ClientChecklistRow & { previou
         <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setOpen(!open)}>{open ? "Close" : item.proofNote || item.proofUrl ? "Note ✓" : "Note"}</Button>
       </div>
       {item.who !== "towngrid" && item.ownerStep && <p className="ml-6 text-xs text-muted-foreground">{item.ownerStep}</p>}
+      {extra && <p className="ml-6 text-xs font-medium text-muted-foreground" data-testid="text-checklist-photo-counts">{extra} (see Photos and videos below)</p>}
       {item.doneAt && <p className="ml-6 text-xs text-muted-foreground">Done {new Date(item.doneAt).toLocaleDateString()}</p>}
       {open && (
         <div className="ml-6 mt-2 grid gap-2 md:grid-cols-[1fr_1fr_auto]">

@@ -13,13 +13,18 @@ Pictures and videos are too big for the CRM's database, so they need a file stor
 ## What you'd see: a Photos card on the client page
 - **Add photos or videos:** pick several at once. On your phone it opens the camera roll, so you can add photos while standing in the shop. Photos up to 25 MB each and videos up to **200 MB** (Seann, Dec 18: 200 MB lets a 30-second clip filmed in 4K on a newer phone through; the same limit for the owner upload link; storage stays small because videos are deleted after 90 days).
 - **A grid of small previews.** Photos get a small preview made automatically. Videos show a play symbol and open in full when clicked. Every picture opens full size, through a private link that only works for a few minutes.
-- **Each photo or video has:**
-  - **Status:** Received → Cleaned up → Approved by owner → In use (or Not using).
-  - **Used on:** Website, Google, Facebook/Instagram, a menu item, Other (tick all that apply, plus a short note like "Pepperoni slice").
-  - **People in it?** Yes/No. If yes, **"The person in it said OK"** must be ticked before it can be marked **In use**: the CRM won't allow it otherwise.
-  - **Edited version:** "Add the cleaned-up version" keeps the original next to the edited one, with the reminder: *edits fix light and cropping; the photo must still show the real thing.*
+- **Each photo or video has** (following `docs/PHOTOS-AND-VIDEO.md`, Seann's rules of Nov 24):
+  - **Status:** Received → Cleaned up → Waiting for OK → Approved → In use (or Not using). At "Waiting for OK" you record the owner's answer: **Approve**, **Try again** (with their note, e.g. "less bright"; it goes back to Cleaned up) or **Use my original** (the original is approved instead).
+  - **Spot or list:** where it's meant to go. Either a named site spot ("Top of the page (hero)", "Come see us", "Our story", "Team: Dana", or any name you type) or one of the lists **Gallery**, **Before and after**, **Menu item** (with the dish name). The full per-section spot checklist with example pictures belongs to the owner dashboard later; this is the CRM's simple version.
+  - **Used on:** Website, Google, Facebook/Instagram, Other (tick all that apply).
+  - **Where it came from:** the owner took it / from their old menu, website or social **with the owner's written OK** (you tick that the OK was given). The card reminds you: never photos from delivery apps, other businesses or stock sites.
+  - **People in it?** Yes/No. If yes:
+    - **"The person in it said OK to be on the website"** must be ticked before it can be marked **In use** (the CRM won't allow it otherwise), and
+    - the approval must come from **the person in the photo, not only the owner**; their "Try again" or "Use my original" wins.
+    - The card shows the light-touch rule: fix light, color, background and crop only; **never change the face, body, skin, teeth, hair or age.**
+  - **Edited version:** "Add the cleaned-up version" keeps the original next to the edited one, always, with the honesty rule: *it must still show the real thing (same dish and portion, the actual groom, the actual yard; before and afters never changed).* The AI cleanup itself happens outside the CRM for now.
   - **Caption or note**, and **who sent it** (you, or the owner).
-- **Counter toward the checklist:** "7 of 10 photos received" next to the checklist step "Photos collected: at least 10 photos…". You still tick the step yourself.
+- **Counter toward the checklist:** "7 of 10 photos · 1 of 2 videos received" next to the checklist step "Photos collected: at least 10 photos and a few short videos". You still tick the step yourself. The card also shows the suggested shot list (outside, inside, people, the work, results, before and afters; videos: walk-in, the work, owner saying hello) to send the owner.
 - **Delete** asks first, then removes the file from storage for good.
 
 ## Videos are deleted after 90 days (Seann, Dec 18)
@@ -41,8 +46,8 @@ One new table, **client_photos**: client, storage key, preview key, file name, t
 New building block: Amazon's standard S3 library, which is how programs talk to R2. It's free and open source, and has no account of its own.
 
 ## Questions for Seann (my recommendation in brackets)
-1. **OK to create the private bucket and its key in your Cloudflare R2?** (Yes. If you'd rather wait for SEAP, I'll build it now and it switches on when you add the variables.)
-2. **Photo rules:** the full rules are in your `claude/PHOTOS-AND-VIDEO.md`, which isn't in the CRM project. Can you copy it into `docs/` so I follow your exact wording? (Until then I'll use the two rules from the spec.)
+1. **Private bucket and its key in Cloudflare R2:** approved by Seann, Dec 18.
+2. **Photo rules:** done. Seann pasted `claude/PHOTOS-AND-VIDEO.md` (Dec 18); saved as `docs/PHOTOS-AND-VIDEO.md` and followed above.
 3. **Size limit** of 25 MB per photo? (Yes. Videos: 200 MB, decided Dec 18)
 4. **Owner upload link** as part 2? (Yes, after part 1 is checked)
 5. When a client leaves, add **"Download all photos"** (one zip file) to the Leaving checklist, since the photos belong to the business? (Yes, in part 2)

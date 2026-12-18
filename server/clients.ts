@@ -12,6 +12,9 @@ import { USUAL_ACCOUNTS } from "@shared/clientAccounts";
 import { DEFAULT_CHECKLIST, checklistProgress, clientDay, keepAfterSwitch, nextUp, onCurrentPath } from "@shared/clients";
 import { accessFlags, cleanTechAnswers, clientNeeds, type TechProfile } from "@shared/techProfile";
 import { redactCodes } from "@shared/redactCodes";
+import { CLIENT_STATUS_LABELS, WEBSITE_MODE_LABELS, type ChecklistStatus, type ClientStatus, type WebsiteMode } from "@shared/clients";
+import { ACCESS_LABELS, type TownGridAccess } from "@shared/clientAccounts";
+import { checklistLine, lastContactFor, logTimeline } from "./timeline";
 
 /** Fills the master checklist the first time (only when it's empty). */
 export async function seedChecklist(): Promise<void> {
@@ -155,6 +158,7 @@ export function registerClientRoutes(app: Express, isAuthenticated: RequestHandl
       .orderBy(desc(clients.startedAt));
     const modes = new Map(rows.map(r => [r.client.id, r.client.websiteMode]));
     const items = await itemsWithPath(rows.map(r => r.client.id), modes);
+    const lastContact = await lastContactFor(rows.map(r => r.client)).catch(() => new Map<string, string>());
     res.json(rows.map(({ client, contact, deal }) => {
       const mine = items.filter(i => i.clientId === client.id && !i.previousPath);
       const next = nextUp(mine);
@@ -169,6 +173,7 @@ export function registerClientRoutes(app: Express, isAuthenticated: RequestHandl
         techDone: !!client.techProfile,
         nextTowngrid: next.towngrid?.title ?? null,
         nextOwner: next.owner?.title ?? null,
+        lastContactAt: lastContact.get(client.id) ?? null,
       };
     }));
   });
@@ -222,6 +227,9 @@ export function registerClientRoutes(app: Express, isAuthenticated: RequestHandl
         }
       }
     });
+    const userId = req.user.claims.sub as string;
+    if (status && status !== client.status) await logTimeline({ clientId: client.id, kind: "status", actor: "seann", text: `Client status: ${CLIENT_STATUS_LABELS[client.status as ClientStatus] ?? client.status} → ${CLIENT_STATUS_LABELS[status]}`, createdBy: userId });
+    if (websiteMode && websiteMode !== client.websiteMode) await logTimeline({ clientId: client.id, kind: "status", actor: "seann", text: `Website path: ${WEBSITE_MODE_LABELS[client.websiteMode as WebsiteMode] ?? client.websiteMode} → ${WEBSITE_MODE_LABELS[websiteMode]}`, createdBy: userId });
     const [updated] = await db.select().from(clients).where(eq(clients.id, client.id));
     res.json(updated);
   });
@@ -236,15 +244,20 @@ export function registerClientRoutes(app: Express, isAuthenticated: RequestHandl
     const patch: Record<string, unknown> = { ...parsed.data, updatedAt: new Date() };
     if (parsed.data.status === "done") { patch.doneAt = new Date(); patch.doneBy = scope.userId; }
     else if (parsed.data.status) { patch.doneAt = null; patch.doneBy = null; }
+    const [cur] = await db.select({ status: clientChecklist.status }).from(clientChecklist)
+      .where(and(eq(clientChecklist.id, req.params.itemId), eq(clientChecklist.clientId, client.id)));
     // 7d: the reminder clock starts when a step is set to "Waiting on owner" by hand too.
     if (parsed.data.status === "waiting_owner") {
-      const [cur] = await db.select({ status: clientChecklist.status }).from(clientChecklist)
-        .where(and(eq(clientChecklist.id, req.params.itemId), eq(clientChecklist.clientId, client.id)));
       if (cur && cur.status !== "waiting_owner") patch.waitingSince = new Date();
     } else if (parsed.data.status === "todo") patch.waitingSince = null;
+    if (cur?.status === "done" && parsed.data.status === "done") { delete patch.doneAt; delete patch.doneBy; }
     const [row] = await db.update(clientChecklist).set(patch)
       .where(and(eq(clientChecklist.id, req.params.itemId), eq(clientChecklist.clientId, client.id))).returning();
     if (!row) return res.status(404).json({ message: "Checklist item not found" });
+    // 7f: the timeline records every status change and who made it.
+    if (parsed.data.status && cur && cur.status !== parsed.data.status) {
+      await logTimeline({ clientId: client.id, kind: "checklist", actor: "seann", checklistRowId: row.id, text: checklistLine(row.title, parsed.data.status as ChecklistStatus), meta: { status: parsed.data.status, from: cur.status }, createdBy: scope.userId });
+    }
     res.json(row);
   });
 
@@ -340,11 +353,13 @@ export function registerClientRoutes(app: Express, isAuthenticated: RequestHandl
       const have = new Set(existing.map(r => r.platform));
       const add = USUAL_ACCOUNTS.filter(p => !have.has(p));
       if (add.length) await db.insert(clientAccounts).values(add.map(platform => ({ clientId: client.id, platform, sortOrder: next++ })));
+      if (add.length) await logTimeline({ clientId: client.id, kind: "account", actor: "seann", text: `Accounts added: ${add.join(", ")}`, createdBy: req.user.claims.sub });
       return res.json({ added: add.length });
     }
     const parsed = accountInput.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: "Pick the platform first." });
     const [row] = await db.insert(clientAccounts).values({ ...toRow(parsed.data), clientId: client.id, platform: parsed.data.platform, sortOrder: next } as any).returning();
+    await logTimeline({ clientId: client.id, kind: "account", actor: "seann", text: `Account added: ${row.platform}`, createdBy: req.user.claims.sub });
     res.json(row);
   });
 
@@ -357,16 +372,26 @@ export function registerClientRoutes(app: Express, isAuthenticated: RequestHandl
     const set: Record<string, unknown> = toRow(rest as any);
     for (const k of Object.keys(set)) if (set[k] === undefined) delete set[k];
     if (accessRemoved !== undefined) set.accessRemovedAt = accessRemoved ? new Date() : null;
+    const [prev] = await db.select().from(clientAccounts).where(and(eq(clientAccounts.id, req.params.accountId), eq(clientAccounts.clientId, client.id)));
     const [row] = await db.update(clientAccounts).set(set)
       .where(and(eq(clientAccounts.id, req.params.accountId), eq(clientAccounts.clientId, client.id))).returning();
     if (!row) return res.status(404).json({ message: "Account not found" });
+    // 7f: TownGrid's access changing is part of the client's story.
+    const acc = (v: string | null | undefined) => ACCESS_LABELS[(v ?? "none") as TownGridAccess] ?? v;
+    if (prev && rest.towngridAccess !== undefined && rest.towngridAccess !== prev.towngridAccess) {
+      await logTimeline({ clientId: client.id, kind: "account", actor: "seann", text: `Account: ${row.platform} · TownGrid access ${acc(prev.towngridAccess)} → ${acc(row.towngridAccess)}`, createdBy: req.user.claims.sub });
+    }
+    if (prev && accessRemoved !== undefined && !!prev.accessRemovedAt !== accessRemoved) {
+      await logTimeline({ clientId: client.id, kind: "account", actor: "seann", text: `Account: ${row.platform} · TownGrid's access ${accessRemoved ? "removed" : "marked as not removed"}`, createdBy: req.user.claims.sub });
+    }
     res.json(row);
   });
 
   app.delete("/api/clients/:id/accounts/:accountId", isAuthenticated, async (req: any, res) => {
     const client = await loadClient(req.params.id, await scopeFor(req));
     if (!client) return res.status(404).json({ message: "Client not found" });
-    await db.delete(clientAccounts).where(and(eq(clientAccounts.id, req.params.accountId), eq(clientAccounts.clientId, client.id)));
+    const gone = await db.delete(clientAccounts).where(and(eq(clientAccounts.id, req.params.accountId), eq(clientAccounts.clientId, client.id))).returning({ platform: clientAccounts.platform });
+    if (gone.length) await logTimeline({ clientId: client.id, kind: "account", actor: "seann", text: `Account removed from the list: ${gone[0].platform}`, createdBy: req.user.claims.sub });
     res.json({ ok: true });
   });
 

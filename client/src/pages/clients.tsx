@@ -17,12 +17,13 @@ import type { TechProfile } from "@shared/techProfile";
 import { AccessWarning, ClientNeedsCard, TechProfileCard } from "@/components/clients/tech-profile-card";
 import { AccountsCard } from "@/components/clients/accounts-card";
 import { OwnerCoachCard } from "@/components/clients/owner-coach-card";
+import { TimelineCard } from "@/components/clients/timeline-card";
 import { BeforeAfterCard, ChecksDueCard } from "@/components/clients/before-after-card";
 
 type ClientRow = {
   id: string; clientNumber: number; business: string; city: string | null; industryType: string | null; plan: string | null;
   status: ClientStatus; day: number; progress: { done: number; total: number; percent: number };
-  waitingOnOwner: number; nextTowngrid: string | null; nextOwner: string | null; startedAt: string;
+  waitingOnOwner: number; nextTowngrid: string | null; nextOwner: string | null; lastContactAt: string | null; startedAt: string;
   accessFlags: number; techDone: boolean;
 };
 
@@ -61,6 +62,14 @@ export default function ClientsPage() {
       {params?.id ? <ClientPage id={params.id} /> : <ClientList />}
     </main>
   );
+}
+
+/** "Last contact: 3 days ago" (7f); amber after 14 days or when nobody has talked to an active client yet. */
+function LastContact({ at, active }: { at: string | null; active: boolean }) {
+  const days = at ? Math.floor((Date.now() - new Date(at).getTime()) / 86_400_000) : null;
+  const stale = active && (days == null || days >= 14);
+  const text = days == null ? "no contact logged yet" : days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
+  return <p className={`mt-1 text-xs ${stale ? "text-amber-700" : "text-muted-foreground"}`} data-testid="text-last-contact">Last contact: {text}</p>;
 }
 
 function ClientList() {
@@ -113,6 +122,7 @@ function ClientList() {
                   <div className="w-full md:w-56">
                     <div className="mb-1 flex justify-between text-xs"><span>{r.progress.done} of {r.progress.total} done</span><span>{r.progress.percent}%</span></div>
                     <Progress value={r.progress.percent} />
+                    <LastContact at={r.lastContactAt} active={r.status === "active"} />
                   </div>
                 </CardContent>
               </Card>
@@ -134,6 +144,7 @@ function ClientPage({ id }: { id: string }) {
     queryClient.invalidateQueries({ queryKey: [`/api/clients/${id}`] });
     queryClient.invalidateQueries({ queryKey: ["/api/clients"] });
     queryClient.invalidateQueries({ queryKey: [`/api/clients/${id}/coach`] });
+    queryClient.invalidateQueries({ queryKey: [`/api/clients/${id}/timeline`] });
   };
   const updateItem = useMutation({
     mutationFn: async (v: { itemId: string; patch: Record<string, unknown> }) =>
@@ -237,6 +248,8 @@ function ClientPage({ id }: { id: string }) {
           </div>
         </CardContent>
       </Card>
+
+      <TimelineCard clientId={client.id} />
 
       <AccountsCard clientId={client.id} business={business} ownerFirstName={contact.firstName} leaving={client.status === "ended"} />
 

@@ -28,7 +28,7 @@ export function BeforeAfterCard({ clientId }: { clientId: string }) {
   const { data } = useQuery<SnapshotInfo>({ queryKey: key });
   const [confirm, setConfirm] = useState<"find" | "check" | null>(null);
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
-  const refresh = () => { queryClient.invalidateQueries({ queryKey: key }); queryClient.invalidateQueries({ queryKey: ["/api/client-checks-due"] }); };
+  const refresh = () => { queryClient.invalidateQueries({ queryKey: key }); queryClient.invalidateQueries({ queryKey: ["/api/client-checks-due"] }); queryClient.invalidateQueries({ queryKey: [`/api/clients/${clientId}/timeline`] }); };
 
   const find = useMutation({
     mutationFn: async () => (await apiRequest("POST", `/api/clients/${clientId}/find-google`)).json() as Promise<{ credits: number; candidates: Candidate[] }>,

@@ -840,6 +840,11 @@ export const clientTimeline = pgTable("client_timeline", {
   version: integer("version"),
   text: text("text"), // code-like numbers hidden before saving
   meta: jsonb("meta"), // e.g. { doneCount } for progress, { skipped: true } when Seann skipped a message
+  // 7f (Dec 18): empty on older rows (shown as Seann; happened_at falls back to created_at).
+  actor: text("actor"), // seann, owner, towngrid (automatic), assistant (7g)
+  channel: text("channel"), // call, text, email, in_person, note
+  direction: text("direction"), // from_owner, to_owner
+  happenedAt: timestamp("happened_at"),
   createdBy: varchar("created_by"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, table => [index("client_timeline_client_idx").on(table.clientId, table.createdAt)]);

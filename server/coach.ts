@@ -129,6 +129,7 @@ const sentInput = z.object({
   itemId: z.string().nullable(),
   version: z.number().int().min(0).max(20),
   skip: z.boolean().optional(),
+  channel: z.enum(["text", "email"]).optional(), // 7f: how Seann sent it (default text)
 });
 
 const libraryInput = z.object({
@@ -168,7 +169,7 @@ export function registerCoachRoutes(app: Express, isAuthenticated: RequestHandle
     if (!client) return res.status(404).json({ message: "Client not found" });
     const parsed = sentInput.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: "Check the values." });
-    const { kind, itemId, version, skip } = parsed.data;
+    const { kind, itemId, version, skip, channel } = parsed.data;
     const ctx = await loadContext(client);
     const offer = offersFor(ctx).find(o => (o.kind === kind || (o.kind === "progress" && kind === "progress_none")) && o.itemId === itemId);
     if (!offer) return res.status(409).json({ message: "This message isn't due any more. The page will refresh." });
@@ -186,6 +187,7 @@ export function registerCoachRoutes(app: Express, isAuthenticated: RequestHandle
         clientId: client.id, kind: "coach", coachKind, checklistRowId: itemId, messageKey: built.key,
         version: skip ? null : version, text: skip ? null : redactCodes(chosen!.text),
         meta: { ...(coachKind === "progress" ? { doneCount } : {}), ...(skip ? { skipped: true } : {}) },
+        actor: "seann", channel: skip ? null : channel ?? "text", direction: "to_owner", happenedAt: new Date(),
         createdBy: scope.userId,
       });
       // An ask that was sent: the step now waits on the owner (the reminder clock starts).

@@ -134,6 +134,13 @@
       "when": 1797617854433,
       "tag": "0018_owner_coach",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797619842245,
+      "tag": "0019_client_timeline_details",
+      "breakpoints": true
     }
   ]
 }

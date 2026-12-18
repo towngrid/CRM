@@ -29,7 +29,7 @@ export function AccountsCard({ clientId, business, ownerFirstName, leaving }: { 
   const [newPlatform, setNewPlatform] = useState<string>(ACCOUNT_PLATFORMS[0]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [showLeaving, setShowLeaving] = useState(false);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: key });
+  const refresh = () => { queryClient.invalidateQueries({ queryKey: key }); queryClient.invalidateQueries({ queryKey: [`/api/clients/${clientId}/timeline`] }); };
 
   const add = useMutation({
     mutationFn: async (body: Record<string, unknown>) => (await apiRequest("POST", `/api/clients/${clientId}/accounts`, body)).json(),

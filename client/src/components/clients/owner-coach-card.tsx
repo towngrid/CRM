@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { ChevronLeft, ChevronRight, Copy } from "lucide-react";
@@ -78,15 +79,17 @@ export function OwnerCoachCard({ clientId }: { clientId: string }) {
 
 function OfferBox({ clientId, offer }: { clientId: string; offer: Offer }) {
   const { toast } = useToast();
+  const [channel, setChannel] = useState<"text" | "email">("text");
   const [v, setV] = useState(Math.min(offer.suggested, Math.max(0, offer.versions.length - 1)));
   const current = offer.versions[v];
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: [`/api/clients/${clientId}/coach`] });
     queryClient.invalidateQueries({ queryKey: [`/api/clients/${clientId}`] });
     queryClient.invalidateQueries({ queryKey: ["/api/clients"] });
+    queryClient.invalidateQueries({ queryKey: [`/api/clients/${clientId}/timeline`] });
   };
   const send = useMutation({
-    mutationFn: async (skip: boolean) => (await apiRequest("POST", `/api/clients/${clientId}/coach/sent`, { kind: offer.kind, itemId: offer.itemId, version: v, skip })).json(),
+    mutationFn: async (skip: boolean) => (await apiRequest("POST", `/api/clients/${clientId}/coach/sent`, { kind: offer.kind, itemId: offer.itemId, version: v, skip, channel })).json(),
     onSuccess: (_r, skip) => { toast({ title: skip ? "Skipped" : "Saved to the client's history", description: skip ? undefined : (offer.kind === "ask" || offer.kind === "welcome") ? "The step is now waiting on the owner." : undefined }); refresh(); },
     onError: e => { toast({ title: "Not saved", description: errorText(e), variant: "destructive" }); refresh(); },
   });
@@ -121,6 +124,11 @@ function OfferBox({ clientId, offer }: { clientId: string; offer: Offer }) {
           onClick={async () => { try { await navigator.clipboard.writeText(current!.text); toast({ title: "Copied", description: "Paste it into a text or email to the owner." }); } catch { toast({ title: "Copy it from the box above" }); } }}>
           <Copy className="mr-1 h-4 w-4" />Copy
         </Button>
+        <span className="text-xs text-muted-foreground">Sent by</span>
+        <Select value={channel} onValueChange={c => setChannel(c as "text" | "email")}>
+          <SelectTrigger className="h-8 w-24" data-testid="select-coach-channel"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="text">Text</SelectItem><SelectItem value="email">Email</SelectItem></SelectContent>
+        </Select>
         <Button size="sm" disabled={blocked || send.isPending} onClick={() => send.mutate(false)} data-testid="button-coach-sent">I sent it</Button>
         <Button size="sm" variant="ghost" disabled={send.isPending} onClick={() => send.mutate(true)} data-testid="button-coach-skip">Skip this one</Button>
       </div>

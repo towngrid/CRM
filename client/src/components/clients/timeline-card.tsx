@@ -76,11 +76,11 @@ export function TimelineCard({ clientId }: { clientId: string }) {
         </div>
 
         {now.length === 0 && <p className="text-sm text-muted-foreground">Nothing here yet.</p>}
-        <ul className="divide-y rounded-md border">
+        {now.length > 0 && <ul className="divide-y rounded-md border">
           {now.slice(0, shown).map(e => editing === e.id
             ? <EditRow key={e.id} clientId={clientId} entry={e} onDone={() => { setEditing(null); refresh(); }} />
             : <Row key={e.id} clientId={clientId} entry={e} onEdit={() => setEditing(e.id)} onDeleted={refresh} />)}
-        </ul>
+        </ul>}
         {now.length > shown && <Button size="sm" variant="outline" onClick={() => setShown(shown + PAGE)}>Show more ({now.length - shown} older)</Button>}
 
         {before.length > 0 && (

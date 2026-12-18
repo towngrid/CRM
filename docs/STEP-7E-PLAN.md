@@ -11,7 +11,7 @@ Pictures and videos are too big for the CRM's database, so they need a file stor
 - **SEAP:** this is inside an account you already have and is fully private, but it is a new setting in a business account, so it's your call whether to do it now or after the approval arrives. Either way I can build the screens now. Until the variables are set, the Photos card just says "Photo storage isn't connected yet."
 
 ## What you'd see: a Photos card on the client page
-- **Add photos or videos:** pick several at once. On your phone it opens the camera roll, so you can add photos while standing in the shop. Photos up to 25 MB each and videos up to **100 MB** (Seann, Dec 18; the same limit for the owner upload link).
+- **Add photos or videos:** pick several at once. On your phone it opens the camera roll, so you can add photos while standing in the shop. Photos up to 25 MB each and videos up to **200 MB** (Seann, Dec 18: 200 MB lets a 30-second clip filmed in 4K on a newer phone through; the same limit for the owner upload link; storage stays small because videos are deleted after 90 days).
 - **A grid of small previews.** Photos get a small preview made automatically. Videos show a play symbol and open in full when clicked. Every picture opens full size, through a private link that only works for a few minutes.
 - **Each photo or video has:**
   - **Status:** Received → Cleaned up → Approved by owner → In use (or Not using).
@@ -43,7 +43,7 @@ New building block: Amazon's standard S3 library, which is how programs talk to 
 ## Questions for Seann (my recommendation in brackets)
 1. **OK to create the private bucket and its key in your Cloudflare R2?** (Yes. If you'd rather wait for SEAP, I'll build it now and it switches on when you add the variables.)
 2. **Photo rules:** the full rules are in your `claude/PHOTOS-AND-VIDEO.md`, which isn't in the CRM project. Can you copy it into `docs/` so I follow your exact wording? (Until then I'll use the two rules from the spec.)
-3. **Size limit** of 25 MB per photo? (Yes. Videos: 100 MB, decided Dec 18)
+3. **Size limit** of 25 MB per photo? (Yes. Videos: 200 MB, decided Dec 18)
 4. **Owner upload link** as part 2? (Yes, after part 1 is checked)
 5. When a client leaves, add **"Download all photos"** (one zip file) to the Leaving checklist, since the photos belong to the business? (Yes, in part 2)
 

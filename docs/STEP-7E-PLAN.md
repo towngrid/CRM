@@ -2,7 +2,7 @@
 
 **Goal (spec 7e):** each client's photos and short videos in one place on the client page, with a status and where each is used, following the photo rules: the person in a photo approves it, and an edited photo still shows the real thing.
 
-## Where the files live (needs your OK)
+## Where the files live (**approved by Seann, Dec 18**: private bucket in his Cloudflare R2)
 Pictures and videos are too big for the CRM's database, so they need a file store. My recommendation:
 
 - **A new private bucket, `towngrid-client-photos`, in your existing Cloudflare R2.** R2 is already on in your account for `towngrid-backups` and `towngrid-logos`, so this is not a new account or sign-up, and nothing is public: no public link, no custom domain. Only the CRM can read it, and only signed-in users see the pictures.

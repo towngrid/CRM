@@ -11,3 +11,5 @@ reports/salon-provider-comparison-progress.json.*.tmp
 .env*
 reports/
 attached_assets/
+
+exports/
